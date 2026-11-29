@@ -25,7 +25,7 @@ const props = withDefaults(defineProps<{
   subtitle?: string
 }>(), {
   title: '网站人流变化趋势',
-  subtitle: '全馆页面浏览量与独立访客',
+  subtitle: '按自然日匿名去重统计日访客（周期合计为按日去重之和，跨天访问按天计次）',
 })
 
 const uid = useId()
@@ -275,7 +275,7 @@ function onKeydown(event: KeyboardEvent) {
           @click="toggleSeries('uv')"
         >
           <i class="swatch swatch--series-2" aria-hidden="true"></i>
-          <span>独立访客 UV</span>
+          <span>日访客 UV</span>
         </button>
       </div>
     </header>
@@ -307,7 +307,7 @@ function onKeydown(event: KeyboardEvent) {
 
       <div class="area-hero-metric area-hero-metric--secondary">
         <span class="area-hero-metric__label">
-          {{ activeItem ? '当日独立访客 UV' : '周期累计独立访客 UV' }}
+          {{ activeItem ? '当日独立访客 UV' : '累计日访客 UV（按日去重之和）' }}
         </span>
         <div class="area-hero-metric__row">
           <strong class="area-hero-metric__value area-hero-metric__value--sub">
@@ -570,7 +570,7 @@ function onKeydown(event: KeyboardEvent) {
             <strong>{{ activeItem.pv.toLocaleString('zh-CN') }}</strong>
           </div>
           <div v-if="showUv">
-            <span><i class="swatch swatch--series-2"></i>独立访客 UV</span>
+            <span><i class="swatch swatch--series-2"></i>当日独立访客 UV</span>
             <strong>{{ activeItem.uv.toLocaleString('zh-CN') }}</strong>
           </div>
           <div v-if="activeVsAvg" class="admin-chart-tooltip__ratio">

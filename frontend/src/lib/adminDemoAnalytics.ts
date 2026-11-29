@@ -42,6 +42,7 @@ export interface DashboardAnalyticsPayload {
     lowStockProducts: number
     draftContents: number
     missingEnContents: number
+    lowFutureSlotDaysCount?: number
   }
   lowStockProducts: Array<{
     id: number

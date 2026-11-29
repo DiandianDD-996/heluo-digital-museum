@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Lightweight, privacy-preserving site traffic analytics service.
- * Stores daily PV/UV rollups and daily hashed visitor uniqueness keys without persisting raw IP addresses.
+ * Authoritatively validates content slugs against published catalog tables and ignores client-supplied titles.
  */
 @Service
 public class SiteAnalyticsService {
@@ -50,8 +50,11 @@ public class SiteAnalyticsService {
         this.visitorSalt = visitorSalt == null ? "" : visitorSalt;
     }
 
-    @Transactional
-    public boolean recordPageView(String rawRouteType, String rawTargetSlug, String rawTargetTitle,
+    /**
+     * Records one page view without wrapping concurrent deduplication in a single outer transaction,
+     * avoiding Hibernate/JDBC rollback-only contamination on concurrent unique constraint hits.
+     */
+    public boolean recordPageView(String rawRouteType, String rawTargetSlug, String ignoredClientTitle,
                                   String rawVisitorId, String clientIp) {
         if (!enabled) return false;
         String ipKey = (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
@@ -59,17 +62,21 @@ public class SiteAnalyticsService {
             return false;
         }
         String routeType = normalizeRouteType(rawRouteType);
-        String slug = normalizeSlug(rawTargetSlug);
-        String title = normalizeTitle(rawTargetTitle, routeType, slug);
+        String candidateSlug = normalizeSlug(rawTargetSlug);
+        ResolvedTarget target = resolveAuthoritativeTarget(routeType, candidateSlug);
+        if (target == null) {
+            return false;
+        }
+
         String visitorSeed = (rawVisitorId != null && !rawVisitorId.isBlank()) ? rawVisitorId.trim() : ("ip:" + ipKey);
         if (visitorSeed.length() > 120) visitorSeed = visitorSeed.substring(0, 120);
 
         LocalDate today = LocalDate.now(clock);
         String visitorHash = sha256Hex(today + "|" + visitorSalt + "|" + visitorSeed);
 
-        String pageScope = routeType + ":" + (slug.isEmpty() ? "-" : slug);
+        String pageScope = routeType + ":" + (target.slug().isEmpty() ? "-" : target.slug());
         boolean isNewPageVisitor = markUniqueVisitor(today, pageScope, visitorHash);
-        upsertDailyStat(today, routeType, slug, title, 1, isNewPageVisitor ? 1 : 0, 0);
+        upsertDailyStat(today, routeType, target.slug(), target.title(), 1, isNewPageVisitor ? 1 : 0, 0);
 
         boolean isNewSiteVisitor = markUniqueVisitor(today, "__SITE__", visitorHash);
         upsertDailyStat(today, ROUTE_SITE_TOTAL, SLUG_SITE_TOTAL, "全站访问总览", 1, isNewSiteVisitor ? 1 : 0, 0);
@@ -147,6 +154,43 @@ public class SiteAnalyticsService {
         return count != null && count > 0;
     }
 
+    private ResolvedTarget resolveAuthoritativeTarget(String routeType, String candidateSlug) {
+        return switch (routeType) {
+            case "HOME" -> new ResolvedTarget("", "博物馆首页");
+            case "EXPLORE" -> new ResolvedTarget("", "探索馆藏");
+            case "EXHIBITS" -> new ResolvedTarget("", "3D 数字展厅");
+            case "APPOINTMENT" -> new ResolvedTarget("", "预约参观");
+            case "SHOP" -> new ResolvedTarget("", "河洛文创");
+            case "OTHER" -> new ResolvedTarget("", "其他页面");
+            case "ARTIFACT" -> {
+                if (candidateSlug.isEmpty()) yield null;
+                List<String> titles = jdbc.query(
+                        "select a.title from artifacts a join categories c on c.id=a.category_id "
+                                + "where a.slug=? and a.status='PUBLISHED' and a.deleted_at is null and c.enabled=1",
+                        (rs, n) -> rs.getString(1), candidateSlug);
+                yield titles.isEmpty() ? null : new ResolvedTarget(candidateSlug, truncateTitle(titles.get(0)));
+            }
+            case "ARTICLE" -> {
+                if (candidateSlug.isEmpty()) yield null;
+                List<String> titles = jdbc.query(
+                        "select a.title from articles a join categories c on c.id=a.category_id "
+                                + "where a.slug=? and a.status='PUBLISHED' and a.deleted_at is null and c.enabled=1",
+                        (rs, n) -> rs.getString(1), candidateSlug);
+                yield titles.isEmpty() ? null : new ResolvedTarget(candidateSlug, truncateTitle(titles.get(0)));
+            }
+            case "EXHIBIT" -> {
+                if (candidateSlug.isEmpty()) yield null;
+                List<String> titles = jdbc.query(
+                        "select e.title from exhibits_3d e join artifacts a on a.id=e.artifact_id join categories c on c.id=a.category_id "
+                                + "where e.slug=? and e.status='PUBLISHED' and e.deleted_at is null "
+                                + "and a.status='PUBLISHED' and a.deleted_at is null and c.enabled=1",
+                        (rs, n) -> rs.getString(1), candidateSlug);
+                yield titles.isEmpty() ? null : new ResolvedTarget(candidateSlug, truncateTitle(titles.get(0)));
+            }
+            default -> null;
+        };
+    }
+
     private List<ContentItem> loadTopContentCandidates() {
         Map<String, ContentItem> ordered = new LinkedHashMap<>();
         jdbc.query("select slug,title from exhibits_3d where deleted_at is null order by id limit 4", rs -> {
@@ -182,6 +226,12 @@ public class SiteAnalyticsService {
     }
 
     private boolean markUniqueVisitor(LocalDate statDate, String scopeKey, String visitorHash) {
+        Integer existing = jdbc.queryForObject(
+                "select count(*) from site_visitor_daily_uniques where stat_date=? and scope_key=? and visitor_hash=?",
+                Integer.class, statDate, scopeKey, visitorHash);
+        if (existing != null && existing > 0) {
+            return false;
+        }
         try {
             jdbc.update("insert into site_visitor_daily_uniques(stat_date,scope_key,visitor_hash) values(?,?,?)",
                     statDate, scopeKey, visitorHash);
@@ -228,20 +278,10 @@ public class SiteAnalyticsService {
         return cleaned.length() > 180 ? cleaned.substring(0, 180) : cleaned;
     }
 
-    private static String normalizeTitle(String raw, String routeType, String slug) {
-        if (raw != null && !raw.isBlank()) {
-            String trimmed = raw.trim();
-            return trimmed.length() > 200 ? trimmed.substring(0, 200) : trimmed;
-        }
-        if (!slug.isEmpty()) return slug;
-        return switch (routeType) {
-            case "HOME" -> "博物馆首页";
-            case "EXPLORE" -> "探索馆藏";
-            case "EXHIBITS" -> "3D 数字展厅";
-            case "APPOINTMENT" -> "预约参观";
-            case "SHOP" -> "河洛文创";
-            default -> routeType;
-        };
+    private static String truncateTitle(String title) {
+        if (title == null) return "";
+        String trimmed = title.trim();
+        return trimmed.length() > 200 ? trimmed.substring(0, 200) : trimmed;
     }
 
     private static String sha256Hex(String input) {
@@ -253,5 +293,6 @@ public class SiteAnalyticsService {
         }
     }
 
+    private record ResolvedTarget(String slug, String title) {}
     private record ContentItem(String routeType, String slug, String title, double weight) {}
 }

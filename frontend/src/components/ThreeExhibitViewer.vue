@@ -29,8 +29,9 @@ const props = withDefaults(defineProps<{
   enablePointCloud?: boolean
   initialMode?: DisplayMode
   showSpatialGuide?: boolean
+  tourFocusMode?: boolean
   activePart?: FocusPart | null
-}>(), { enablePointCloud: true, initialMode: 'solid', showSpatialGuide: false, activePart: null })
+}>(), { enablePointCloud: true, initialMode: 'solid', showSpatialGuide: false, tourFocusMode: false, activePart: null })
 const emit = defineEmits<{
   (event: 'mode-change', value: DisplayMode): void
   (event: 'view-change', value: ViewName): void
@@ -62,13 +63,20 @@ const projectedDims = ref<{ hx: number; hy: number; wx: number; wy: number; visi
 })
 const stageSize = ref<{ w: number; h: number }>({ w: 800, h: 600 })
 let syncSpatialCageVisibility: ((visible: boolean) => void) | undefined
+let updateSpatialProjection: (() => void) | undefined
 
-watch(() => props.showSpatialGuide, (visible) => {
-  syncSpatialCageVisibility?.(Boolean(visible))
-  if (!visible) {
+watch(() => [props.showSpatialGuide, props.tourFocusMode, props.activePart] as const, ([guide, focusMode]) => {
+  const showCageAndDims = Boolean(guide && !focusMode)
+  syncSpatialCageVisibility?.(showCageAndDims)
+  if (!guide && !focusMode) {
     projectedPins.value = []
     projectedDims.value = { hx: 0, hy: 0, wx: 0, wy: 0, visible: false }
+    return
   }
+  if (!showCageAndDims) {
+    projectedDims.value = { hx: 0, hy: 0, wx: 0, wy: 0, visible: false }
+  }
+  updateSpatialProjection?.()
 })
 const { locale } = useLocale()
 const viewerCopy = computed(() => locale.value === 'zh-CN' ? {
@@ -876,7 +884,7 @@ async function initialize() {
       emit('mode-change', 'solid')
     }
 
-    let updateSpatialProjection: (() => void) | undefined
+    updateSpatialProjection = undefined
     const loader = new loaderModule.GLTFLoader()
     loader.setMeshoptDecoder(meshoptModule.MeshoptDecoder)
     emit('state-change', 'loading-model')
@@ -960,7 +968,7 @@ async function initialize() {
         const rulerMat = new THREE.LineBasicMaterial({ color: '#e6c88c', transparent: true, opacity: 0.56, depthWrite: false })
         const rulerSegs = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rulerPts), rulerMat)
         spatialCage.add(rulerSegs)
-        spatialCage.visible = Boolean(props.showSpatialGuide)
+        spatialCage.visible = Boolean(props.showSpatialGuide && !props.tourFocusMode)
         scene.add(spatialCage)
         syncSpatialCageVisibility = (visible: boolean) => { spatialCage.visible = visible }
 
@@ -1007,13 +1015,31 @@ async function initialize() {
         const wMid3D = new THREE.Vector3(0, worldBounds.min.y - 0.12, worldBounds.max.z * 0.78)
 
         updateSpatialProjection = () => {
-          if (!props.showSpatialGuide || !container.value) return
+          const showPins = Boolean(props.showSpatialGuide || props.tourFocusMode)
+          const showDims = Boolean(props.showSpatialGuide && !props.tourFocusMode)
+          if (!showPins || !container.value) return
           const cw = container.value.clientWidth || 1
           const ch = container.value.clientHeight || 1
           stageSize.value = { w: cw, h: ch }
 
+          const containerRect = container.value.getBoundingClientRect()
+          const dockEl = container.value.closest('.exhibit-scene')?.querySelector('.exhibit-dock')
+          let safeBottomEdge = ch - 196
+          if (dockEl && containerRect.height > 0) {
+            const dockRect = dockEl.getBoundingClientRect()
+            if (dockRect.height > 0) {
+              // Preserve >= 16px safety gap above dock (badge ~26px + >= 20px margin).
+              safeBottomEdge = Math.min(safeBottomEdge, dockRect.top - containerRect.top - 48)
+            }
+          }
+          const maxDimY = Math.max(96, safeBottomEdge)
+          const maxCalloutY = Math.max(88, safeBottomEdge - 28)
+
           const pins: ProjectedPin[] = []
           for (const def of anchorDefs) {
+            if (props.tourFocusMode && props.activePart && def.id !== props.activePart) {
+              continue
+            }
             projTmp.copy(def.pos).project(camera)
             if (projTmp.z > 1) continue
             const sx = (projTmp.x * 0.5 + 0.5) * cw
@@ -1026,7 +1052,7 @@ async function initialize() {
             const isNarrow = cw < 640
             const padX = isNarrow ? 18 : 24
             const elbowX = Math.max(padX, Math.min(cw - padX, sx + dir * (isNarrow ? 14 : 30)))
-            const elbowY = Math.max(68, Math.min(ch - 110, sy - 16))
+            const elbowY = Math.max(68, Math.min(maxCalloutY, sy - 16))
             const maxCalloutW = isNarrow ? 116 : 168
             const endX = alignRight
               ? Math.min(cw - maxCalloutW - 10, elbowX + (isNarrow ? 34 : 88))
@@ -1048,12 +1074,16 @@ async function initialize() {
           }
           projectedPins.value = pins
 
+          if (!showDims) {
+            projectedDims.value = { hx: 0, hy: 0, wx: 0, wy: 0, visible: false }
+            return
+          }
           projTmp.copy(hMid3D).project(camera)
           const hx = Math.max(48, Math.min(cw - 68, (projTmp.x * 0.5 + 0.5) * cw))
-          const hy = Math.max(76, Math.min(ch - 196, (-projTmp.y * 0.5 + 0.5) * ch))
+          const hy = Math.max(76, Math.min(maxDimY, (-projTmp.y * 0.5 + 0.5) * ch))
           projTmp.copy(wMid3D).project(camera)
           const wx = Math.max(60, Math.min(cw - 60, (projTmp.x * 0.5 + 0.5) * cw))
-          const wy = Math.max(88, Math.min(ch - 196, (-projTmp.y * 0.5 + 0.5) * ch))
+          const wy = Math.max(88, Math.min(maxDimY, (-projTmp.y * 0.5 + 0.5) * ch))
           projectedDims.value = { hx, hy, wx, wy, visible: true }
         }
         const compositionLift = window.innerWidth <= 760 ? .04 : .22
@@ -1255,7 +1285,7 @@ onBeforeUnmount(() => { initializationVersion += 1; cleanup?.() })
 
     <!-- Real-time 3D Projected Spatial Micro-Light Anchors & 245x200mm Dimension Overlay -->
     <div
-      v-if="showSpatialGuide && !loading && !error && projectedPins.length"
+      v-if="(showSpatialGuide || tourFocusMode) && !loading && !error && projectedPins.length"
       class="three-spatial-overlay"
       data-testid="three-spatial-overlay"
     >
@@ -1276,15 +1306,17 @@ onBeforeUnmount(() => { initializationVersion += 1; cleanup?.() })
       </svg>
 
       <span
-        v-if="projectedDims.visible"
+        v-if="projectedDims.visible && !tourFocusMode"
         class="three-dim-badge font-mono"
+        data-testid="three-dim-height"
         :style="{ transform: `translate3d(${projectedDims.hx}px, ${projectedDims.hy}px, 0)` }"
       >
         H 245 mm
       </span>
       <span
-        v-if="projectedDims.visible"
+        v-if="projectedDims.visible && !tourFocusMode"
         class="three-dim-badge font-mono"
+        data-testid="three-dim-width"
         :style="{ transform: `translate3d(${projectedDims.wx}px, ${projectedDims.wy}px, 0) translateX(-50%)` }"
       >
         Ø 200 mm

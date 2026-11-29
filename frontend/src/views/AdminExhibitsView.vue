@@ -3,6 +3,7 @@ import '../styles/07-admin.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'
+import { hasAdminAccess } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 import AdminShell from '../components/AdminShell.vue'
@@ -11,6 +12,7 @@ import InlineStatus from '../components/InlineStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import AdminActionButton from '../components/AdminActionButton.vue'
 import AdminConfirmDialog from '../components/AdminConfirmDialog.vue'
+import AdminMediaUploader from '../components/AdminMediaUploader.vue'
 
 interface ExhibitItem {
   id: number
@@ -129,7 +131,7 @@ async function load() {
   try {
     await auth.initialize()
     if (seq !== loadSeq) return
-    if (!auth.isAdmin) {
+    if (!hasAdminAccess(auth, ['ADMIN', 'CURATOR'])) {
       await router.replace('/login')
       return
     }
@@ -379,7 +381,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell
-    v-if="auth.isAdmin"
+    v-if="hasAdminAccess(auth, ['ADMIN', 'CURATOR'])"
     title="3D 数字展项"
     description="管理 3D 点云与 WebGL 光学展项的模型资产、关联文物、版权溯源及中英双语说明。"
     section="exhibits"
@@ -545,7 +547,14 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="admin-form-grid">
-              <label><span>桌面模型路径</span><input v-model.trim="form.modelUrl" required maxlength="500" /></label>
+              <AdminMediaUploader
+                v-model="form.modelUrl"
+                kind="MODEL_3D"
+                label="桌面模型路径"
+                placeholder="/media/models/…"
+                required
+                @update:size-bytes="size => { if (size) form.modelSizeBytes = size }"
+              />
               <label><span>原创资产编号</span><input v-model.trim="form.modelSourceRef" required maxlength="128" /></label>
             </div>
 
@@ -561,12 +570,24 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="admin-form-grid">
-              <label><span>移动模型路径 <em>需与字节数成对</em></span><input v-model.trim="form.mobileModelUrl" maxlength="500" /></label>
+              <AdminMediaUploader
+                v-model="form.mobileModelUrl"
+                kind="MODEL_3D"
+                label="移动模型路径"
+                hint="需与字节数成对"
+                placeholder="/media/models/…"
+                @update:size-bytes="size => { if (size) form.mobileModelSizeBytes = size }"
+              />
               <label><span>移动模型字节数 <em>可选</em></span><input v-model.number="form.mobileModelSizeBytes" type="number" min="1" /></label>
             </div>
 
             <div class="admin-form-grid">
-              <label><span>封面图片路径</span><input v-model.trim="form.coverImageUrl" maxlength="500" /></label>
+              <AdminMediaUploader
+                v-model="form.coverImageUrl"
+                kind="IMAGE"
+                label="封面图片路径"
+                placeholder="/media/exhibits/…"
+              />
               <label><span>展示位置</span><input v-model.trim="form.collectionLocation" maxlength="255" /></label>
             </div>
 

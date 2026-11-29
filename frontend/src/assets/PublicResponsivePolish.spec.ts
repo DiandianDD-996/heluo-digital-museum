@@ -5,7 +5,11 @@ import { describe, expect, it } from 'vitest'
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
 
 describe('public responsive polish (Heluo Editorial 2.0)', () => {
-  const home = source('src/views/HomeView.vue')
+  const home = [
+    source('src/views/HomeView.vue'),
+    source('src/components/home/HomeCuratedChapters.vue'),
+    source('src/styles/routes/home.css'),
+  ].join('\n')
   const explore = source('src/views/ExploreView.vue')
   const viewer = source('src/components/ThreeExhibitViewer.vue')
   const pointCloudQuality = source('src/lib/pointCloudQuality.ts')

@@ -3,6 +3,7 @@ import '../styles/07-admin.css'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiRequest } from '../lib/api'
+import { hasAdminAccess, isStaffAccount, type AdminRoleCode } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 import { setAdminNavCounts } from '../composables/useAdminNavCounts'
 import { buildDemoPreviewOverlay, type DashboardAnalyticsPayload } from '../lib/adminDemoAnalytics'
@@ -33,6 +34,18 @@ interface GuideOverview {
 const auth = useAuthStore()
 const router = useRouter()
 
+const canViewDashboard = computed(() => isStaffAccount(auth))
+const canViewAnalytics = computed(() => hasAdminAccess(auth, ['ADMIN', 'CURATOR', 'STORE_MANAGER']))
+const canManageDemo = computed(() => hasAdminAccess(auth, ['ADMIN']))
+const canViewGuide = computed(() => hasAdminAccess(auth, ['ADMIN']))
+const canViewCommerce = computed(() => hasAdminAccess(auth, ['ADMIN', 'STORE_MANAGER']))
+const canViewCuration = computed(() => hasAdminAccess(auth, ['ADMIN', 'CURATOR']))
+
+interface ReceptionSummary {
+  pendingAppointmentCount: number
+  lowFutureSlotDaysCount: number
+}
+
 const rangeDays = ref<RangeDays>(30)
 const dataMode = ref<DataMode>('auto')
 const loading = ref(true)
@@ -41,6 +54,7 @@ const error = ref('')
 const notice = ref('')
 const rawAnalytics = ref<DashboardAnalyticsPayload | null>(null)
 const guideOverview = ref<GuideOverview | null>(null)
+const receptionSummary = ref<ReceptionSummary | null>(null)
 
 let abortController: AbortController | undefined
 let loadSeq = 0
@@ -58,6 +72,11 @@ const viewData = computed<DashboardAnalyticsPayload | null>(() => {
   return effectiveDemoMode.value ? buildDemoPreviewOverlay(base) : base
 })
 
+const avgDailyUv = computed(() => {
+  const total = viewData.value?.kpis.periodUv ?? 0
+  return Math.round(total / Math.max(1, rangeDays.value))
+})
+
 const orderDonutSegments = computed<DonutSegment[]>(() => {
   const counts = viewData.value?.orderStatusCounts ?? {}
   return [
@@ -68,16 +87,26 @@ const orderDonutSegments = computed<DonutSegment[]>(() => {
   ]
 })
 
+interface TodoItem {
+  label: string
+  count: number
+  hint: string
+  to: string
+  tone: string
+  roles: readonly AdminRoleCode[]
+}
+
 const todoItems = computed(() => {
   const d = viewData.value
   if (!d) return []
-  return [
+  const items: TodoItem[] = [
     {
       label: '待确认入馆预约',
       count: d.todoCounts.pendingAppointments,
       hint: d.todoCounts.pendingAppointments > 0 ? '建议优先核对并确认观众预约' : '当前无待审核预约',
       to: '/admin/appointments',
       tone: d.todoCounts.pendingAppointments > 0 ? 'warning' : 'ok',
+      roles: ['ADMIN', 'RECEPTIONIST'],
     },
     {
       label: '已支付待完成订单',
@@ -85,6 +114,7 @@ const todoItems = computed(() => {
       hint: d.todoCounts.paidOrders > 0 ? '文创订单已模拟支付，等待标记完成' : '暂无积压订单',
       to: '/admin/orders',
       tone: d.todoCounts.paidOrders > 0 ? 'info' : 'ok',
+      roles: ['ADMIN', 'STORE_MANAGER'],
     },
     {
       label: '低库存文创商品（≤5 件）',
@@ -92,6 +122,7 @@ const todoItems = computed(() => {
       hint: d.lowStockProducts[0] ? `${d.lowStockProducts[0].name} 仅余 ${d.lowStockProducts[0].availableStock} 件` : '全线商品库存充足',
       to: '/admin/products',
       tone: d.todoCounts.lowStockProducts > 0 ? 'danger' : 'ok',
+      roles: ['ADMIN', 'STORE_MANAGER'],
     },
     {
       label: '待发布草稿与缺译文内容',
@@ -99,8 +130,18 @@ const todoItems = computed(() => {
       hint: `草稿 ${d.todoCounts.draftContents} 篇 · 缺英文译文 ${d.todoCounts.missingEnContents} 篇`,
       to: '/admin/artifacts',
       tone: (d.todoCounts.draftContents + d.todoCounts.missingEnContents) > 0 ? 'muted' : 'ok',
+      roles: ['ADMIN', 'CURATOR'],
+    },
+    {
+      label: '未来 30 天未放号开馆日',
+      count: d.todoCounts.lowFutureSlotDaysCount ?? 0,
+      hint: (d.todoCounts.lowFutureSlotDaysCount ?? 0) > 0 ? '请核对闭馆与特展安排后前往批排放号' : '未来 30 天开馆日均已配置时段',
+      to: '/admin/slots',
+      tone: (d.todoCounts.lowFutureSlotDaysCount ?? 0) > 0 ? 'warning' : 'ok',
+      roles: ['ADMIN', 'RECEPTIONIST'],
     },
   ]
+  return items.filter(item => hasAdminAccess(auth, item.roles))
 })
 
 async function loadDashboard() {
@@ -114,15 +155,30 @@ async function loadDashboard() {
   try {
     await auth.initialize()
     if (seq !== loadSeq) return
-    if (!auth.isAdmin) {
+    if (!canViewDashboard.value) {
       await router.replace('/login')
       return
     }
-    const includeDemo = dataMode.value === 'demo'
     const opts = { signal: controller.signal }
+    if (!canViewAnalytics.value) {
+      const summary = await apiGet<{
+        pendingAppointmentCount?: number
+        todoCounts?: { pendingAppointments?: number; lowFutureSlotDaysCount?: number }
+      }>('/admin/dashboard/summary', auth.token, opts)
+      if (seq !== loadSeq) return
+      receptionSummary.value = {
+        pendingAppointmentCount: summary.todoCounts?.pendingAppointments ?? summary.pendingAppointmentCount ?? 0,
+        lowFutureSlotDaysCount: summary.todoCounts?.lowFutureSlotDaysCount ?? 0,
+      }
+      if (summary.todoCounts) setAdminNavCounts(summary.todoCounts)
+      return
+    }
+    const includeDemo = dataMode.value === 'demo'
     let [analytics, guide] = await Promise.all([
       apiGet<DashboardAnalyticsPayload>(`/admin/dashboard/analytics?days=${rangeDays.value}&includeDemo=${includeDemo}`, auth.token, opts),
-      apiGet<GuideOverview>('/admin/guide/overview', auth.token, opts).catch(() => null),
+      canViewGuide.value
+        ? apiGet<GuideOverview>('/admin/guide/overview', auth.token, opts).catch(() => null)
+        : Promise.resolve(null),
     ])
     if (seq !== loadSeq) return
     if (dataMode.value === 'auto' && !analytics.hasRealTraffic && analytics.hasDemoTraffic) {
@@ -206,12 +262,12 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell
-    v-if="auth.isAdmin"
+    v-if="canViewDashboard"
     title="馆务运营看板"
     description="实时洞察全馆网站人流、入馆预约承载、文创营收与待办事项。"
     section="dashboard"
   >
-    <template #header-actions>
+    <template v-if="canViewAnalytics" #header-actions>
       <div class="dashboard-controls" role="group" aria-label="统计周期与口径控制">
         <div class="dashboard-segmented" data-testid="dashboard-range-switch" role="group" aria-label="时间范围">
           <button type="button" :class="{ active: rangeDays === 7 }" @click="selectRange(7)">近 7 天</button>
@@ -228,8 +284,44 @@ onBeforeUnmount(() => {
     <InlineStatus :message="notice" kind="success" />
     <InlineStatus :message="error" kind="error" />
 
+    <!-- Receptionist role-scoped summary workbench -->
+    <section v-if="!canViewAnalytics && receptionSummary" class="admin-records" data-glass="light" data-testid="receptionist-summary-desk">
+      <div class="section-heading">
+        <div>
+          <span>RECEPTION DESK SUMMARY</span>
+          <h2>前厅接待与核销工作台摘要</h2>
+        </div>
+      </div>
+      <ul class="admin-todo-list">
+        <li>
+          <RouterLink to="/admin/appointments" class="admin-todo-row">
+            <div class="admin-todo-row__copy">
+              <strong>待确认入馆预约</strong>
+              <p>前往预约管理与现场 10 位核验码快速核销台处理入馆</p>
+            </div>
+            <div class="admin-todo-row__tail">
+              <span class="todo-pill todo-pill--warning">{{ receptionSummary.pendingAppointmentCount }}</span>
+              <span aria-hidden="true">→</span>
+            </div>
+          </RouterLink>
+        </li>
+        <li>
+          <RouterLink to="/admin/slots" class="admin-todo-row">
+            <div class="admin-todo-row__copy">
+              <strong>排班承载与未来 30 天未放号开馆日（只读查看）</strong>
+              <p>查看每日开放场次与残余名额，调容增场请联系 ADMIN 管理员</p>
+            </div>
+            <div class="admin-todo-row__tail">
+              <span class="todo-pill todo-pill--info">{{ receptionSummary.lowFutureSlotDaysCount }}</span>
+              <span aria-hidden="true">→</span>
+            </div>
+          </RouterLink>
+        </li>
+      </ul>
+    </section>
+
     <!-- Quiet single-line data mode micro-strip -->
-    <div v-if="viewData" class="dashboard-mode-banner" :class="{ 'is-demo': effectiveDemoMode }" data-testid="dashboard-mode-banner">
+    <div v-else-if="viewData" class="dashboard-mode-banner" :class="{ 'is-demo': effectiveDemoMode }" data-testid="dashboard-mode-banner">
       <div class="dashboard-mode-banner__text">
         <span class="dashboard-mode-pill">{{ effectiveDemoMode ? 'DEMO PREVIEW · 演示预览' : 'LIVE TELEMETRY · 真实统计' }}</span>
         <p v-if="effectiveDemoMode">
@@ -239,7 +331,7 @@ onBeforeUnmount(() => {
           近 {{ rangeDays }} 天全量真实统计 · 已开放 {{ viewData.kpis.totalPublishedArtifacts }} 件文物与 {{ viewData.kpis.totalPublishedExhibits }} 件 3D 展项
         </p>
       </div>
-      <div class="dashboard-mode-banner__actions">
+      <div v-if="canManageDemo" class="dashboard-mode-banner__actions">
         <button
           v-if="effectiveDemoMode && !rawAnalytics?.hasDemoTraffic"
           type="button"
@@ -269,7 +361,7 @@ onBeforeUnmount(() => {
         <KpiSparklineCard
           :label="`近 ${rangeDays} 天网站浏览量`"
           :value="formatCompactNumber(viewData.kpis.periodPv)"
-          :subtext="`独立访客 ${formatCompactNumber(viewData.kpis.periodUv)} UV`"
+          :subtext="`累计日访客 ${formatCompactNumber(viewData.kpis.periodUv)} UV · 日均 ${formatCompactNumber(avgDailyUv)}`"
           :current-total="viewData.kpis.periodPv"
           :previous-total="viewData.kpis.prevPeriodPv"
           :series="viewData.trafficSeries.map(d => d.pv)"
@@ -362,7 +454,7 @@ onBeforeUnmount(() => {
               <h3>文创营收与订单状态分布</h3>
               <p>模拟支付趋势与全量订单生命周期占比</p>
             </div>
-            <RouterLink to="/admin/orders" class="admin-chart-hint">订单台账 →</RouterLink>
+            <RouterLink v-if="canViewCommerce" to="/admin/orders" class="admin-chart-hint">订单台账 →</RouterLink>
           </header>
           <SalesTrendChart :data="viewData.salesSeries" />
           <div class="admin-chart-divider" aria-hidden="true"></div>
@@ -374,7 +466,7 @@ onBeforeUnmount(() => {
       <section v-if="viewData.slotTimeDistribution.length > 0" class="dashboard-row dashboard-row--6-6">
         <SlotRadialCompassChart :items="viewData.slotTimeDistribution" :range-days="rangeDays" />
 
-        <section class="admin-chart-card admin-quick-desk" aria-label="馆藏资产概览">
+        <section v-if="canViewCuration" class="admin-chart-card admin-quick-desk" aria-label="馆藏资产概览">
           <header class="admin-chart-card__head">
             <div class="admin-chart-card__title-group">
               <h3>馆藏数字资产总览</h3>

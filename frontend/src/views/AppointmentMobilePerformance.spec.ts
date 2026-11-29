@@ -5,7 +5,10 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const root = process.cwd()
-const source = readFileSync(resolve(root, 'src/views/AppointmentView.vue'), 'utf8')
+const source = [
+  readFileSync(resolve(root, 'src/views/AppointmentView.vue'), 'utf8'),
+  readFileSync(resolve(root, 'src/components/appointment/AppointmentVenueInfo.vue'), 'utf8'),
+].join('\n')
 const editorialMedia = (name: string) => resolve(root, 'public/media/editorial', name)
 const responsiveMedia = (name: string) => resolve(root, 'public/media/responsive', name)
 
@@ -40,9 +43,9 @@ describe('appointment mobile media contract', () => {
   })
 
   it('keeps below-fold appointment details concise and icon led', () => {
-    expect(source).toContain('<Location aria-hidden="true" />')
-    expect(source).toContain('<Timer aria-hidden="true" />')
-    expect(source).toContain('<Clock aria-hidden="true" />')
+    expect(source).toContain('<MuseumIcon name="location"')
+    expect(source).toContain('<MuseumIcon name="timer"')
+    expect(source).toContain('<MuseumIcon name="clock"')
     expect(source).not.toContain("address: '⌖")
     expect(source).not.toContain("duration: '◷")
     expect(source).not.toContain("arrival: '♙")

@@ -22,7 +22,10 @@ describe('sitewide remediation contracts', () => {
 
   it('separates content/product editing and confirms destructive admin actions', () => {
     const content = source('src/views/AdminContentView.vue')
-    const operations = source('src/views/AdminOperationsView.vue')
+    const operations = [
+      source('src/views/AdminOperationsView.vue'),
+      source('src/composables/useAdminOperationsLegacy.ts'),
+    ].join('\n')
     expect(content).toContain('artifactForm')
     expect(content).toContain('articleForm')
     expect(content).toContain('AdminConfirmDialog')

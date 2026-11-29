@@ -1,0 +1,65 @@
+# 河洛数字博物馆 · 独立域名生产 Caddyfile 模板
+#
+# 使用前准备：
+# 1. 将下方 `museum.example.com` 替换为已将 A/AAAA 记录指向宿主机的独立域名；
+# 2. 建议将前端 Nginx 绑定至本机回环（deploy/.env 设置 `MUSEUM_WEB_PORT=127.0.0.1:8088` 与
+#    `MUSEUM_PUBLIC_BASE_URL=https://museum.example.com`），避免绕过 Caddy 直接暴露 HTTP 8088；
+# 3. Caddy 自动通过 ACME 申请并续期 HTTPS 证书，同时作为一级独立域名运行，彻底消除外部宿主 iframe 嵌套与路由不同步问题；
+# 4. 如 Caddy 运行在容器内并通过 Docker 网络转发到前端，请在 `deploy/.env` 的 `MUSEUM_TRUSTED_PROXY_CIDRS` 追加 Caddy 出站地址，
+#    并保持 Compose 仅通过 Nginx/Caddy 边界隔离 `/actuator/prometheus`。
+
+museum.example.com {
+  encode zstd gzip
+
+  # 禁止公网直接访问 Actuator / Prometheus 采集端点（仅 Docker 内网容器直采 backend:8080/actuator/prometheus）
+  @blocked_actuator path /actuator*
+  respond @blocked_actuator 403
+
+  # 对齐源站零内联 CSP（由 Nginx 下发）并由 TLS 终止层补充严格 HSTS，去除暴露服务器版本头
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    -Server
+  }
+
+  # 与 Nginx client_max_body_size 30m 对齐，支持 10MB 图片与 25MB GLB 上传（ADR-013）
+  request_body {
+    max_size 30MB
+  }
+
+  # 洛笙 AI 向导 SSE 真流式端点：关闭代理响应缓冲，延长流式读超时
+  handle /api/v1/guide/chat/stream {
+    reverse_proxy 127.0.0.1:8088 {
+      flush_interval -1
+      header_up Host {host}
+      header_up X-Real-IP {remote_host}
+      header_up X-Forwarded-Proto {scheme}
+      transport http {
+        read_timeout 90s
+      }
+    }
+  }
+
+  # 后台上传文物图与 3D 模型静态访问路径：保持 nosniff 与指纹级强缓存
+  handle /uploads/* {
+    reverse_proxy 127.0.0.1:8088 {
+      header_up Host {host}
+      header_up X-Real-IP {remote_host}
+      header_up X-Forwarded-Proto {scheme}
+      header_down X-Content-Type-Options "nosniff"
+      header_down Cache-Control "public, max-age=31536000, immutable"
+    }
+  }
+
+  # 其余路由统一转交前端 Nginx（承载 Vue SPA、动态 OG /robots.txt /sitemap.xml 与 /api/*）
+  handle {
+    reverse_proxy 127.0.0.1:8088 {
+      header_up Host {host}
+      header_up X-Real-IP {remote_host}
+      header_up X-Forwarded-Proto {scheme}
+    }
+  }
+}

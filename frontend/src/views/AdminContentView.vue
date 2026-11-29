@@ -2,19 +2,19 @@
 import '../styles/07-admin.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { ElOption, ElSelect } from 'element-plus'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/option/style/css'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'
+import { hasAdminAccess } from '../lib/adminRbac'
 import { getCuratorialMaterialProfile } from '../lib/curatorialSwatches'
 import { useAuthStore } from '../stores/auth'
 import AdminShell from '../components/AdminShell.vue'
+import AdminSelect from '../components/AdminSelect.vue'
 import FluidButton from '../components/FluidButton.vue'
 import InlineStatus from '../components/InlineStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import AdminTabs from '../components/AdminTabs.vue'
 import AdminActionButton from '../components/AdminActionButton.vue'
 import AdminConfirmDialog from '../components/AdminConfirmDialog.vue'
+import AdminMediaUploader from '../components/AdminMediaUploader.vue'
 import { useAdminMutation } from '../composables/useAdminMutation'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 
@@ -139,7 +139,7 @@ async function load(page = contentPage.value) {
   try {
     await auth.initialize()
     if (sequence !== loadSequence) return
-    if (!auth.isAdmin) { await router.replace('/login'); return }
+    if (!hasAdminAccess(auth, ['ADMIN', 'CURATOR'])) { await router.replace('/login'); return }
     const options = { signal: controller.signal }
     const [categoryData, data, overview] = await Promise.all([
       categories.value.length ? Promise.resolve(categories.value) : apiGet<Category[]>('/admin/categories', auth.token, options),
@@ -297,7 +297,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AdminShell v-if="auth.isAdmin" :title="shellTitle" :description="shellDescription" :section="isStandalone ? tab : 'content'">
+  <AdminShell v-if="hasAdminAccess(auth, ['ADMIN', 'CURATOR'])" :title="shellTitle" :description="shellDescription" :section="isStandalone ? tab : 'content'">
     <template #header-actions>
       <button
         type="button"
@@ -421,7 +421,7 @@ onBeforeUnmount(() => {
           <InlineStatus v-if="error" :message="error" kind="error" />
 
           <form v-show="drawerView === 'form'" ref="formElement" :inert="saving" @submit.prevent="save">
-            <label><span>分类</span><el-select v-model="activeForm.categoryId" popper-class="museum-select-popper" placeholder="请选择内容分类" required><el-option v-for="category in categories" :key="category.id" :label="category.name" :value="category.id" /></el-select></label>
+            <label><span>分类</span><AdminSelect v-model="activeForm.categoryId" placeholder="请选择内容分类" required :options="categories.map(category => ({ label: category.name, value: category.id }))" /></label>
             <label><span>标题</span><input v-model.trim="activeForm.title" required maxlength="200" @blur="!activeForm.slug && makeSlug()" /></label>
             <label><span>URL 标识</span><input v-model.trim="activeForm.slug" required pattern="[a-z0-9-]+" aria-describedby="slug-help" /><small id="slug-help">仅英文小写、数字和连字符，例如 river-story</small></label>
             <label><span>摘要</span><textarea v-model.trim="activeForm.summary" required maxlength="500" rows="3" /></label>
@@ -434,7 +434,13 @@ onBeforeUnmount(() => {
                 <label><span>英文标题 <em>可选</em></span><input v-model.trim="activeForm.titleEn" maxlength="300" /></label>
                 <label><span>英文摘要 <em>可选</em></span><textarea v-model.trim="activeForm.summaryEn" maxlength="1000" rows="3" /></label>
                 <p class="form-hint">{{ !activeForm.titleEn || !activeForm.summaryEn ? '英文译文尚未补齐，无法保证英文搜索命中。' : '英文译文已填写。' }} 修改中文内容后，请同步核对译文。</p>
-                <label><span>封面图片路径 <em>可选</em></span><input v-model.trim="activeForm.coverImageUrl" placeholder="/media/exhibits/…" /></label>
+                <AdminMediaUploader
+                  v-model="activeForm.coverImageUrl"
+                  kind="IMAGE"
+                  label="封面图片路径"
+                  hint="可选"
+                  placeholder="/media/exhibits/…"
+                />
                 <label v-if="tab === 'articles'"><span>前台作者名 <em>可选</em></span><input v-model.trim="activeForm.authorDisplay" /></label>
               </div>
             </details>

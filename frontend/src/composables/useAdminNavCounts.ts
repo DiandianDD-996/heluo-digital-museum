@@ -1,5 +1,6 @@
 import { reactive, readonly } from 'vue'
 import { apiGet } from '../lib/api'
+import { isStaffAccount } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 
 export interface AdminNavCounts {
@@ -39,7 +40,7 @@ export function setAdminNavCounts(partial: Partial<AdminNavCounts>): void {
 
 export async function refreshAdminNavCounts(force = false): Promise<void> {
   const auth = useAuthStore()
-  if (!auth.isAdmin || !auth.token) return
+  if (!isStaffAccount(auth) || !auth.token) return
   if (!force && Date.now() - lastFetchedAt < 15_000) return
   if (loadingPromise) return loadingPromise
 

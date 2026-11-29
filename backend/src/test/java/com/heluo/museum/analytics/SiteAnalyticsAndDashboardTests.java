@@ -28,44 +28,90 @@ class SiteAnalyticsAndDashboardTests {
     @Autowired private ObjectMapper mapper;
 
     @Test
-    void pageViewDeduplicatesDailyUniqueVisitorsAndRejectsUnknownRouteType() throws Exception {
+    void pageViewDeduplicatesDailyVisitorsIgnoresClientTitleAndRejectsFakeOrUnpublishedSlugs() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String adminToken = createAdminToken("author_an_" + suffix);
+        long adminId = jdbc.queryForObject("select id from users where username=?", Long.class, "author_an_" + suffix);
+        String catCode = "ANA_" + suffix.toUpperCase();
+        jdbc.update("insert into categories(code,name,description,sort_order,enabled) values(?,?,?,1,1)",
+                catCode, "统计分类" + suffix, "测试分类");
+        long catId = jdbc.queryForObject("select id from categories where code=?", Long.class, catCode);
+        String realSlug = "bronze-ding-" + suffix;
+        jdbc.update("insert into artifacts(category_id,title,slug,summary,content,status,published_at,created_by,updated_by) "
+                        + "values(?,?,?,?,?,'PUBLISHED',current_timestamp(3),?,?)",
+                catId, "权威青铜鼎原名", realSlug, "摘要", "正文", adminId, adminId);
+        String draftSlug = "draft-ding-" + suffix;
+        jdbc.update("insert into artifacts(category_id,title,slug,summary,content,status,created_by,updated_by) "
+                        + "values(?,?,?,?,?,'DRAFT',?,?)",
+                catId, "未发布草稿", draftSlug, "摘要", "正文", adminId, adminId);
+
         String visitorA = "v-a-" + UUID.randomUUID();
         String visitorB = "v-b-" + UUID.randomUUID();
-        String slug = "bronze-ding-" + UUID.randomUUID().toString().substring(0, 8);
 
+        // Client passes forged targetTitle -> must be discarded in favor of authoritative DB title
         var first = restTemplate.postForEntity("/api/v1/analytics/page-view",
-                Map.of("routeType", "ARTIFACT", "targetSlug", slug, "targetTitle", "河洛青铜鼎", "visitorId", visitorA),
+                Map.of("routeType", "ARTIFACT", "targetSlug", realSlug, "targetTitle", "恶意篡改热门标题", "visitorId", visitorA),
                 String.class);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(first.getBody()).contains("\"recorded\":true");
 
         var duplicateVisitor = restTemplate.postForEntity("/api/v1/analytics/page-view",
-                Map.of("routeType", "ARTIFACT", "targetSlug", slug, "targetTitle", "河洛青铜鼎", "visitorId", visitorA),
+                Map.of("routeType", "ARTIFACT", "targetSlug", realSlug, "targetTitle", "二次篡改标题", "visitorId", visitorA),
                 String.class);
         assertThat(duplicateVisitor.getStatusCode()).isEqualTo(HttpStatus.OK);
 
         var secondVisitor = restTemplate.postForEntity("/api/v1/analytics/page-view",
-                Map.of("routeType", "ARTIFACT", "targetSlug", slug, "targetTitle", "河洛青铜鼎", "visitorId", visitorB),
+                Map.of("routeType", "ARTIFACT", "targetSlug", realSlug, "targetTitle", "第三次篡改", "visitorId", visitorB),
                 String.class);
         assertThat(secondVisitor.getStatusCode()).isEqualTo(HttpStatus.OK);
 
         var row = jdbc.queryForMap(
-                "select pv_count, uv_count from site_page_daily_stats where route_type='ARTIFACT' and target_slug=? and is_demo=0",
-                slug);
+                "select pv_count, uv_count, target_title from site_page_daily_stats where route_type='ARTIFACT' and target_slug=? and is_demo=0",
+                realSlug);
         assertThat(((Number) row.get("pv_count")).intValue()).isEqualTo(3);
         assertThat(((Number) row.get("uv_count")).intValue()).isEqualTo(2);
+        assertThat(row.get("target_title")).isEqualTo("权威青铜鼎原名");
 
+        // Fake slug & draft slug must be silently dropped without persisting
+        var fakeResp = restTemplate.postForEntity("/api/v1/analytics/page-view",
+                Map.of("routeType", "ARTIFACT", "targetSlug", "non-existent-" + suffix, "targetTitle", "幽灵标题", "visitorId", visitorA),
+                String.class);
+        assertThat(fakeResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(fakeResp.getBody()).contains("\"recorded\":false");
+        assertThat(jdbc.queryForObject(
+                "select count(*) from site_page_daily_stats where target_slug=?", Integer.class, "non-existent-" + suffix))
+                .isZero();
+
+        var draftResp = restTemplate.postForEntity("/api/v1/analytics/page-view",
+                Map.of("routeType", "ARTIFACT", "targetSlug", draftSlug, "visitorId", visitorA),
+                String.class);
+        assertThat(draftResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(draftResp.getBody()).contains("\"recorded\":false");
+
+        // Static route ignores client slug & title
+        var homeResp = restTemplate.postForEntity("/api/v1/analytics/page-view",
+                Map.of("routeType", "HOME", "targetSlug", "forged-home-slug", "targetTitle", "伪造首页", "visitorId", visitorA),
+                String.class);
+        assertThat(homeResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(homeResp.getBody()).contains("\"recorded\":true");
+        assertThat(jdbc.queryForObject(
+                "select count(*) from site_page_daily_stats where route_type='HOME' and target_slug='forged-home-slug'",
+                Integer.class)).isZero();
+
+        // Unknown routeType still returns 422
         var invalid = restTemplate.postForEntity("/api/v1/analytics/page-view",
-                Map.of("routeType", "UNKNOWN_PAGE", "targetSlug", slug),
+                Map.of("routeType", "UNKNOWN_PAGE", "targetSlug", realSlug),
                 String.class);
         assertThat(invalid.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(adminToken).isNotBlank();
     }
 
     @Test
-    void analyticsDashboardRequiresAdminAndIsolatesDemoFromRealData() throws Exception {
+    void analyticsDashboardRequiresAdminReflectsRenamedTitlesAndIsolatesDemoFromRealData() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String userToken = registerAndLogin("viewer_" + suffix);
         String adminToken = createAdminToken("analyst_" + suffix);
+        long adminId = jdbc.queryForObject("select id from users where username=?", Long.class, "analyst_" + suffix);
 
         HttpHeaders userHeaders = authHeaders(userToken);
         HttpHeaders adminHeaders = authHeaders(adminToken);
@@ -84,11 +130,25 @@ class SiteAnalyticsAndDashboardTests {
                 HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class);
         assertThat(invalidRange.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
 
-        // Record one real view before seeding demo traffic
+        // Seed published artifact for authoritative join check
+        String catCode = "D_" + suffix.toUpperCase();
+        jdbc.update("insert into categories(code,name,description,sort_order,enabled) values(?,?,?,2,1)",
+                catCode, "看板分类" + suffix, "测试分类");
+        long catId = jdbc.queryForObject("select id from categories where code=?", Long.class, catCode);
         String realSlug = "real-jade-" + suffix;
-        restTemplate.postForEntity("/api/v1/analytics/page-view",
-                Map.of("routeType", "ARTIFACT", "targetSlug", realSlug, "targetTitle", "真实玉璧", "visitorId", "real-v-" + suffix),
-                String.class);
+        jdbc.update("insert into artifacts(category_id,title,slug,summary,content,status,published_at,created_by,updated_by) "
+                        + "values(?,?,?,?,?,'PUBLISHED',current_timestamp(3),?,?)",
+                catId, "真实玉璧旧标题", realSlug, "摘要", "正文", adminId, adminId);
+
+        // Record real views before renaming artifact
+        for (int i = 0; i < 10; i++) {
+            restTemplate.postForEntity("/api/v1/analytics/page-view",
+                    Map.of("routeType", "ARTIFACT", "targetSlug", realSlug, "targetTitle", "被忽略标题", "visitorId", "real-v-" + i + "-" + suffix),
+                    String.class);
+        }
+
+        // Rename artifact in authoritative catalog -> topContent must reflect new title immediately
+        jdbc.update("update artifacts set title=? where slug=?", "真实玉璧权威新名-" + suffix, realSlug);
 
         var seedResp = restTemplate.postForEntity("/api/v1/admin/dashboard/demo-analytics/seed",
                 new HttpEntity<>(adminHeaders), String.class);
@@ -116,7 +176,7 @@ class SiteAnalyticsAndDashboardTests {
         assertThat(realData.path("hasRealTraffic").asBoolean()).isTrue();
         assertThat(realData.path("hasDemoTraffic").asBoolean()).isTrue();
         assertThat(realData.path("trafficSeries").size()).isEqualTo(30);
-        assertThat(realData.path("topContent").toString()).contains(realSlug);
+        assertThat(realData.path("topContent").toString()).contains(realSlug).contains("真实玉璧权威新名-" + suffix);
 
         var clearResp = restTemplate.exchange("/api/v1/admin/dashboard/demo-analytics",
                 HttpMethod.DELETE, new HttpEntity<>(adminHeaders), String.class);

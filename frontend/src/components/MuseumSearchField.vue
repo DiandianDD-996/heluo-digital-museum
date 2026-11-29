@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import { Close, Loading, Search } from '@element-plus/icons-vue'
+import MuseumIcon from './MuseumIcon.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -42,7 +42,7 @@ function clear() {
   <form class="museum-search-field" data-tactile-search :data-state="loading ? 'loading' : error ? 'error' : 'idle'" @submit.prevent="emit('submit')">
     <label class="museum-search-field__label" :for="inputId">{{ label }}</label>
     <div class="museum-search-field__control" :class="{ 'has-clear': Boolean(modelValue) }" data-glass="compact" data-tactile-field>
-      <span class="museum-search-field__leading" aria-hidden="true"><Search /></span>
+      <span class="museum-search-field__leading" aria-hidden="true"><MuseumIcon name="search" /></span>
       <input
         :id="inputId"
         :value="modelValue"
@@ -59,12 +59,12 @@ function clear() {
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
       />
       <button v-if="modelValue" class="museum-search-field__clear" type="button" :aria-label="clearLabel" :disabled="disabled || loading" @click="clear">
-        <Close aria-hidden="true" />
+        <MuseumIcon name="close" />
       </button>
       <button class="museum-search-field__submit" type="submit" data-tactile-button data-tactile-variant="primary" :disabled="disabled || loading">
-        <Loading v-if="loading" class="is-loading" aria-hidden="true" />
+        <MuseumIcon v-if="loading" name="loading" class="is-loading" />
         <span>{{ loading ? loadingLabel : submitLabel }}</span>
-        <Search v-if="!loading" aria-hidden="true" />
+        <MuseumIcon v-if="!loading" name="search" />
       </button>
     </div>
     <p v-if="error" :id="`${inputId}-error`" class="museum-search-field__error" role="alert">{{ error }}</p>

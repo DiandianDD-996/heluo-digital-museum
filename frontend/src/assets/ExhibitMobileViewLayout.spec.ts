@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const exhibit = readFileSync(resolve(process.cwd(), 'src/views/ExhibitDetailView.vue'), 'utf8')
+const exhibit = [
+  readFileSync(resolve(process.cwd(), 'src/views/ExhibitDetailView.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/styles/routes/exhibit-detail.css'), 'utf8'),
+].join('\n')
 
 describe('mobile exhibit view layout (Heluo Editorial 2.0 Studio Darkroom)', () => {
   it('keeps viewpoints reachable on mobile without horizontal page overflow', () => {

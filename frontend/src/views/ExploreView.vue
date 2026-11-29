@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight, Picture, Right, TopRight } from '@element-plus/icons-vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import MuseumIcon from '../components/MuseumIcon.vue'
 import { gsap } from 'gsap'
 import { apiGet, type ContentPage } from '../lib/api'
 import { artifactPlateTransitionStyle, markActiveArtifactPlate } from '../lib/inkTransitions'
@@ -497,7 +497,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <button class="text-action gallery-text-link" type="button" @click="clearSearch">{{ copy.clearSearch }}<Right aria-hidden="true" /></button>
+        <button class="text-action gallery-text-link" type="button" @click="clearSearch">{{ copy.clearSearch }}<MuseumIcon name="right" /></button>
       </header>
       <div v-if="searching" class="collection-loading gallery-skeleton" role="status">
         <span class="sr-only">{{ copy.finding }}</span>
@@ -505,12 +505,12 @@ onBeforeUnmount(() => {
       </div>
       <div v-else-if="searchError" class="collection-state collection-state--error gallery-state">
         <InlineStatus kind="error" :message="searchError" />
-        <button class="gallery-text-link" type="button" @click="runSearch">{{ copy.retry }}<Right aria-hidden="true" /></button>
+        <button class="gallery-text-link" type="button" @click="runSearch">{{ copy.retry }}<MuseumIcon name="right" /></button>
       </div>
       <div v-else-if="searchResults.length === 0" class="collection-state collection-state--empty gallery-state">
         <h3>{{ copy.none }}</h3>
         <p>{{ copy.emptyHint }}</p>
-        <button class="gallery-text-link" type="button" @click="clearSearch">{{ copy.backToAll }}<Right aria-hidden="true" /></button>
+        <button class="gallery-text-link" type="button" @click="clearSearch">{{ copy.backToAll }}<MuseumIcon name="right" /></button>
       </div>
       <div v-else class="gallery-result-grid">
         <EditorialCard
@@ -526,18 +526,18 @@ onBeforeUnmount(() => {
         >
           <template #media>
             <img v-if="searchVisual(item) && !failedImages.has(searchVisual(item))" :src="searchVisual(item)" :srcset="mediaSrcset(searchVisual(item))" :sizes="mediaSizes" alt="" loading="lazy" decoding="async" @error="failedImages.add(searchVisual(item))" />
-            <span v-else class="gallery-image-fallback"><Picture aria-hidden="true" />{{ copy.imageUnavailable }}</span>
+            <span v-else class="gallery-image-fallback"><MuseumIcon name="picture" />{{ copy.imageUnavailable }}</span>
           </template>
           <template #meta>{{ searchTypeLabel(item) }}<span v-if="searchCopy(item).categoryName"> · {{ searchCopy(item).categoryName }}</span><span v-if="item.price" class="font-mono"> · ¥{{ item.price }}</span><span v-if="item.type === 'artifact' && item.slug === 'heluo-bronze-ding'"> · {{ locale === 'en-US' ? 'AI editorial image' : 'AI策展配图' }}</span></template>
           <template #title>{{ searchCopy(item).title }}</template>
           <template #summary><p>{{ searchCopy(item).summary }}</p></template>
-          <template #action>{{ copy.read }}<Right aria-hidden="true" /></template>
+          <template #action>{{ copy.read }}<MuseumIcon name="right" /></template>
         </EditorialCard>
       </div>
       <nav v-if="!searching && !searchError && searchTotalPages > 1" class="collection-pagination gallery-pagination" :aria-label="copy.pagination">
-        <button type="button" :aria-label="copy.previous" :disabled="collectionPage === 1" @click="goToCollectionPage(collectionPage - 1)"><ArrowLeft aria-hidden="true" /></button>
+        <button type="button" :aria-label="copy.previous" :disabled="collectionPage === 1" @click="goToCollectionPage(collectionPage - 1)"><MuseumIcon name="arrow-left" /></button>
         <span class="font-mono">{{ collectionPage }} / {{ searchTotalPages }}</span>
-        <button type="button" :aria-label="copy.next" :disabled="collectionPage === searchTotalPages" @click="goToCollectionPage(collectionPage + 1)"><ArrowRight aria-hidden="true" /></button>
+        <button type="button" :aria-label="copy.next" :disabled="collectionPage === searchTotalPages" @click="goToCollectionPage(collectionPage + 1)"><MuseumIcon name="arrow-right" /></button>
       </nav>
     </section>
 
@@ -562,7 +562,7 @@ onBeforeUnmount(() => {
         </nav>
         <RouterLink class="gallery-text-link gallery-exhibit-link" to="/exhibits">
           <span>{{ copy.exhibitLink }}</span>
-          <TopRight aria-hidden="true" />
+          <MuseumIcon name="top-right" />
         </RouterLink>
       </div>
 
@@ -572,7 +572,7 @@ onBeforeUnmount(() => {
       </section>
       <section v-else-if="contentError" class="collection-state collection-state--error gallery-state">
         <InlineStatus kind="error" :message="contentError" />
-        <button class="gallery-text-link" type="button" @click="retryContent">{{ copy.retry }}<Right aria-hidden="true" /></button>
+        <button class="gallery-text-link" type="button" @click="retryContent">{{ copy.retry }}<MuseumIcon name="right" /></button>
       </section>
       <template v-else>
         <section class="collection-browse gallery-browse" aria-labelledby="collection-objects-title">
@@ -608,7 +608,7 @@ onBeforeUnmount(() => {
                   decoding="async"
                   @error="failedImages.add(artifactVisual(artifact))"
                 />
-                <span v-else class="gallery-image-fallback"><Picture aria-hidden="true" />{{ copy.imageUnavailable }}</span>
+                <span v-else class="gallery-image-fallback"><MuseumIcon name="picture" />{{ copy.imageUnavailable }}</span>
               </div>
               <div class="gallery-object__caption">
                 <p class="gallery-object__meta">
@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
                 </p>
                 <div class="gallery-object__title-row">
                   <h3>{{ objectTitle(artifact) }}</h3>
-                  <TopRight class="gallery-object__arrow" aria-hidden="true" />
+                  <MuseumIcon name="top-right" class="gallery-object__arrow" />
                 </div>
                 <p v-if="isFeaturedArtifact(index) && artifactCopy(artifact).summary" class="gallery-object__summary">
                   {{ artifactCopy(artifact).summary }}
@@ -631,14 +631,14 @@ onBeforeUnmount(() => {
           </div>
           <div v-else class="collection-state collection-state--empty gallery-state">
             <h3>{{ copy.emptyExhibits }}</h3>
-            <button v-if="selectedCategory" class="gallery-text-link" type="button" @click="showAllCollection">{{ copy.backToAll }}<Right aria-hidden="true" /></button>
+            <button v-if="selectedCategory" class="gallery-text-link" type="button" @click="showAllCollection">{{ copy.backToAll }}<MuseumIcon name="right" /></button>
           </div>
         </section>
 
         <nav v-if="collectionTotalPages > 1" class="collection-pagination gallery-pagination" :aria-label="copy.pagination">
-          <button type="button" :aria-label="copy.previous" :disabled="collectionPage === 1" @click="goToCollectionPage(collectionPage - 1)"><ArrowLeft aria-hidden="true" /></button>
+          <button type="button" :aria-label="copy.previous" :disabled="collectionPage === 1" @click="goToCollectionPage(collectionPage - 1)"><MuseumIcon name="arrow-left" /></button>
           <span class="font-mono">{{ collectionPage }} / {{ collectionTotalPages }}</span>
-          <button type="button" :aria-label="copy.next" :disabled="collectionPage === collectionTotalPages" @click="goToCollectionPage(collectionPage + 1)"><ArrowRight aria-hidden="true" /></button>
+          <button type="button" :aria-label="copy.next" :disabled="collectionPage === collectionTotalPages" @click="goToCollectionPage(collectionPage + 1)"><MuseumIcon name="arrow-right" /></button>
         </nav>
 
         <!-- Theme Pathways -->
@@ -670,7 +670,7 @@ onBeforeUnmount(() => {
                 <strong>{{ categoryName(category) }}</strong>
                 <small v-if="categoryDescription(category)">{{ categoryDescription(category) }}</small>
               </span>
-              <Right class="gallery-themes__arrow" aria-hidden="true" />
+              <MuseumIcon name="right" class="gallery-themes__arrow" />
             </RouterLink>
           </nav>
         </section>
@@ -706,14 +706,14 @@ onBeforeUnmount(() => {
                   decoding="async"
                   @error="failedImages.add(articleVisual(article))"
                 />
-                <span v-else class="gallery-image-fallback"><Picture aria-hidden="true" /><span class="sr-only">{{ copy.imageUnavailable }}</span></span>
+                <span v-else class="gallery-image-fallback"><MuseumIcon name="picture" /><span class="sr-only">{{ copy.imageUnavailable }}</span></span>
               </div>
               <div class="gallery-story__body">
                 <p class="gallery-story__meta">{{ articleCopy(article).categoryName }} · {{ articleCopy(article).authorDisplay || copy.fallbackAuthor }}</p>
                 <h3>{{ articleCopy(article).title }}</h3>
                 <p class="gallery-story__summary">{{ articleCopy(article).summary }}</p>
               </div>
-              <Right class="gallery-story__arrow" aria-hidden="true" />
+              <MuseumIcon name="right" class="gallery-story__arrow" />
             </RouterLink>
           </div>
         </section>

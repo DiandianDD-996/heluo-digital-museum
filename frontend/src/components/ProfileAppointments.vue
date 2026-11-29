@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft, ArrowRight, RefreshLeft } from '@element-plus/icons-vue'
+import MuseumIcon from './MuseumIcon.vue'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'
 import InlineStatus from './InlineStatus.vue'
 import MuseumPassCard from './MuseumPassCard.vue'
@@ -107,7 +107,7 @@ onBeforeUnmount(() => { requestVersion++; controller?.abort() })
         <p class="profile-record-count">{{ locale === 'en-US' ? `${total} bookings` : `共 ${total} 条预约` }}</p>
       </div>
       <button class="profile-record-retry" type="button" :disabled="loading || cancellingId !== null" @click="load()" :aria-label="locale === 'en-US' ? 'Refresh visit bookings' : '刷新预约记录'">
-        <RefreshLeft aria-hidden="true" />
+        <MuseumIcon name="refresh-left" />
         <span>{{ locale === 'en-US' ? 'Refresh' : '刷新' }}</span>
       </button>
     </header>
@@ -162,9 +162,9 @@ onBeforeUnmount(() => { requestVersion++; controller?.abort() })
     </div>
 
     <nav v-if="totalPages > 1" class="profile-record-pagination" :aria-label="locale === 'en-US' ? 'Visit booking pages' : '预约记录分页'">
-      <button type="button" :disabled="page <= 1 || loading || cancellingId !== null" :aria-label="locale === 'en-US' ? 'Previous booking page' : '上一页预约记录'" @click="load(page - 1)"><ArrowLeft aria-hidden="true" /></button>
+      <button type="button" :disabled="page <= 1 || loading || cancellingId !== null" :aria-label="locale === 'en-US' ? 'Previous booking page' : '上一页预约记录'" @click="load(page - 1)"><MuseumIcon name="arrow-left" /></button>
       <span class="font-mono" aria-current="page">{{ page }} / {{ totalPages }}</span>
-      <button type="button" :disabled="page >= totalPages || loading || cancellingId !== null" :aria-label="locale === 'en-US' ? 'Next booking page' : '下一页预约记录'" @click="load(page + 1)"><ArrowRight aria-hidden="true" /></button>
+      <button type="button" :disabled="page >= totalPages || loading || cancellingId !== null" :aria-label="locale === 'en-US' ? 'Next booking page' : '下一页预约记录'" @click="load(page + 1)"><MuseumIcon name="arrow-right" /></button>
     </nav>
   </section>
 </template>

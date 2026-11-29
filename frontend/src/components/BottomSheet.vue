@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AnimatePresence, motion, useDragControls } from 'motion-v'
-import { Close } from '@element-plus/icons-vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SheetSnapPoint } from '../lib/motion'
 import { useLocale } from '../stores/locale'
+import MuseumIcon from './MuseumIcon.vue'
 
 const { locale } = useLocale()
 
@@ -14,22 +13,57 @@ const props = withDefaults(defineProps<{
   panelClass?: string
 }>(), { snapPoint: 'medium' })
 
-const emit = defineEmits<{ (event: 'close'): void; (event: 'update:snapPoint', value: Exclude<SheetSnapPoint, 'closed'>): void }>()
+const emit = defineEmits<{
+  (event: 'close'): void
+  (event: 'update:snapPoint', value: Exclude<SheetSnapPoint, 'closed'>): void
+}>()
+
 const dialog = ref<HTMLDialogElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
-const dragControls = useDragControls()
+const dragging = ref(false)
+const dragOffsetY = ref(0)
+
+let activePointerId: number | null = null
+let startY = 0
+let lastSample = { y: 0, t: 0 }
+let prevSample = { y: 0, t: 0 }
+let suppressNextClick = false
+let closeFallbackTimer: number | null = null
+
+const sheetStyle = computed(() => (
+  dragOffsetY.value !== 0
+    ? { transform: `translate3d(0, ${dragOffsetY.value}px, 0)` }
+    : undefined
+))
+
+function clearFallbackTimer() {
+  if (closeFallbackTimer !== null) {
+    window.clearTimeout(closeFallbackTimer)
+    closeFallbackTimer = null
+  }
+}
 
 function openDialog() {
+  clearFallbackTimer()
   if (!props.open || !dialog.value) return
   if (!dialog.value.open) dialog.value.showModal()
   closeButton.value?.focus({ preventScroll: true })
 }
+
 function closeAfterExit() {
-  if (!props.open && dialog.value?.open) dialog.value.close()
+  clearFallbackTimer()
+  dragging.value = false
+  dragOffsetY.value = 0
+  activePointerId = null
+  if (!props.open && dialog.value?.open) {
+    dialog.value.close()
+  }
 }
+
 function requestClose() {
   if (props.open) emit('close')
 }
+
 function containTab(event: KeyboardEvent) {
   const currentDialog = dialog.value
   if (event.key !== 'Tab' || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || !currentDialog) return
@@ -45,17 +79,83 @@ function containTab(event: KeyboardEvent) {
     : (activeIndex + direction + focusable.length) % focusable.length
   focusable[next]?.focus()
 }
-function finishDrag(_: PointerEvent, info: { offset: { y: number }; velocity: { y: number } }) {
-  if (info.velocity.y > 650 || info.offset.y > 150) requestClose()
-  else if (info.velocity.y < -500 || info.offset.y < -110) emit('update:snapPoint', 'full')
-  else emit('update:snapPoint', props.snapPoint)
-}
-function startDrag(event: PointerEvent) { dragControls.start(event) }
-function toggleSnapPoint() { emit('update:snapPoint', props.snapPoint === 'full' ? 'medium' : 'full') }
 
-watch(() => props.open, openDialog, { flush: 'post' })
+function onHandlePointerDown(event: PointerEvent) {
+  if (event.button !== 0 && event.pointerType === 'mouse') return
+  const target = event.currentTarget as HTMLElement | null
+  activePointerId = event.pointerId
+  startY = event.clientY
+  const now = performance.now()
+  lastSample = { y: event.clientY, t: now }
+  prevSample = { y: event.clientY, t: now }
+  dragging.value = true
+  dragOffsetY.value = 0
+  suppressNextClick = false
+  try {
+    target?.setPointerCapture?.(event.pointerId)
+  } catch {
+    // Fallback cleanly when synthetic pointer events lack an active pointer target.
+  }
+}
+
+function onHandlePointerMove(event: PointerEvent) {
+  if (!dragging.value || activePointerId !== event.pointerId) return
+  const rawDelta = event.clientY - startY
+  if (Math.abs(rawDelta) > 8) suppressNextClick = true
+  // Gentle upward elastic resistance, linear follow when pulling down to dismiss.
+  dragOffsetY.value = rawDelta < 0
+    ? Math.max(-44, Math.round(rawDelta * 0.28))
+    : Math.min(340, Math.round(rawDelta))
+  const now = performance.now()
+  if (now > lastSample.t) {
+    prevSample = lastSample
+    lastSample = { y: event.clientY, t: now }
+  }
+}
+
+function finishPointerGesture(event: PointerEvent, cancelled = false) {
+  if (!dragging.value || activePointerId !== event.pointerId) return
+  const rawDelta = event.clientY - startY
+  const dt = Math.max(16, lastSample.t - prevSample.t)
+  const velocityY = ((lastSample.y - prevSample.y) / dt) * 1000
+  dragging.value = false
+  activePointerId = null
+  dragOffsetY.value = 0
+
+  if (cancelled) return
+  if (velocityY > 650 || rawDelta > 150) {
+    requestClose()
+  } else if (velocityY < -500 || rawDelta < -110) {
+    emit('update:snapPoint', 'full')
+  }
+}
+
+function onHandleClick() {
+  if (suppressNextClick) {
+    suppressNextClick = false
+    return
+  }
+  emit('update:snapPoint', props.snapPoint === 'full' ? 'medium' : 'full')
+}
+
+watch(() => props.open, (isOpen) => {
+  if (isOpen) {
+    openDialog()
+    return
+  }
+  clearFallbackTimer()
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  if (reduced) {
+    closeAfterExit()
+  } else {
+    closeFallbackTimer = window.setTimeout(closeAfterExit, 280)
+  }
+}, { flush: 'post' })
+
 onMounted(openDialog)
+
 onBeforeUnmount(() => {
+  clearFallbackTimer()
   if (dialog.value?.open) dialog.value.close()
 })
 </script>
@@ -63,16 +163,43 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <dialog ref="dialog" class="bottom-sheet-root" :aria-label="title" @cancel.prevent="requestClose" @keydown="containTab">
-      <AnimatePresence :on-exit-complete="closeAfterExit">
+      <Transition name="bottom-sheet-transition" @after-leave="closeAfterExit">
         <div v-if="open" key="sheet" class="bottom-sheet-layer">
-          <motion.div class="bottom-sheet-scrim" aria-hidden="true" :initial="{ opacity: 0 }" :animate="{ opacity: 1 }" :exit="{ opacity: 0 }" @click="requestClose" />
-          <motion.section class="bottom-sheet" :class="panelClass" data-glass="light" data-glass-controls :data-snap-point="snapPoint" drag="y" :drag-controls="dragControls" :drag-listener="false" drag-direction-lock :drag-constraints="{ top: 0, bottom: 280 }" :drag-elastic="0.14" :initial="{ y: '100%' }" :animate="{ y: 0 }" :exit="{ y: '100%' }" :transition="{ type: 'spring', stiffness: 420, damping: 38, mass: 0.9 }" @drag-end="finishDrag">
-            <button class="bottom-sheet-handle" type="button" :aria-label="locale === 'en-US' ? (snapPoint === 'full' ? 'Collapse panel' : 'Expand panel') : (snapPoint === 'full' ? '收起面板' : '展开面板')" @pointerdown="startDrag" @click="toggleSnapPoint"><i aria-hidden="true" /></button>
-            <header class="bottom-sheet-header"><h2>{{ title }}</h2><button ref="closeButton" class="bottom-sheet-close" type="button" :aria-label="locale === 'en-US' ? 'Close panel' : '关闭面板'" @click="requestClose"><Close /></button></header>
+          <div class="bottom-sheet-scrim" aria-hidden="true" @click="requestClose" />
+          <section
+            class="bottom-sheet"
+            :class="[panelClass, { 'is-dragging': dragging }]"
+            :style="sheetStyle"
+            data-glass="light"
+            data-glass-controls
+            :data-snap-point="snapPoint"
+          >
+            <button
+              class="bottom-sheet-handle"
+              type="button"
+              :aria-label="locale === 'en-US' ? (snapPoint === 'full' ? 'Collapse panel' : 'Expand panel') : (snapPoint === 'full' ? '收起面板' : '展开面板')"
+              @pointerdown="onHandlePointerDown"
+              @pointermove="onHandlePointerMove"
+              @pointerup="finishPointerGesture($event)"
+              @pointercancel="finishPointerGesture($event, true)"
+              @click="onHandleClick"
+            ><i aria-hidden="true" /></button>
+            <header class="bottom-sheet-header">
+              <h2>{{ title }}</h2>
+              <button
+                ref="closeButton"
+                class="bottom-sheet-close"
+                type="button"
+                :aria-label="locale === 'en-US' ? 'Close panel' : '关闭面板'"
+                @click="requestClose"
+              >
+                <MuseumIcon name="close" />
+              </button>
+            </header>
             <div class="bottom-sheet-content"><slot /></div>
-          </motion.section>
+          </section>
         </div>
-      </AnimatePresence>
+      </Transition>
     </dialog>
   </Teleport>
 </template>

@@ -1,10 +1,16 @@
+import { existsSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+
+const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 
 test.use({
   viewport: { width: 320, height: 529 },
   isMobile: true,
   hasTouch: true,
-  launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+  launchOptions: {
+    ...(existsSync(localChrome) ? { executablePath: localChrome } : {}),
+    args: ['--enable-unsafe-swiftshader'],
+  },
 })
 
 async function hitBox(locator: Locator, scroll = false, min = 44) {

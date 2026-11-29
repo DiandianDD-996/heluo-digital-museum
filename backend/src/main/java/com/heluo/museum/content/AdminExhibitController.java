@@ -5,14 +5,17 @@ import com.heluo.museum.common.audit.OperationLogService;
 import com.heluo.museum.common.error.ConflictException;
 import com.heluo.museum.common.error.ContentPage;
 import com.heluo.museum.common.error.ResourceNotFoundException;
+import com.heluo.museum.common.web.CsvExportSupport;
 import com.heluo.museum.guide.GuideKnowledgeService;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,11 +41,13 @@ public class AdminExhibitController {
     private final JdbcTemplate jdbc;
     private final OperationLogService audit;
     private final GuideKnowledgeService guideKnowledge;
+    private final Clock clock;
 
-    AdminExhibitController(JdbcTemplate jdbc, OperationLogService audit, GuideKnowledgeService guideKnowledge) {
+    AdminExhibitController(JdbcTemplate jdbc, OperationLogService audit, GuideKnowledgeService guideKnowledge, Clock clock) {
         this.guideKnowledge = guideKnowledge;
         this.jdbc = jdbc;
         this.audit = audit;
+        this.clock = clock;
     }
 
     @GetMapping
@@ -66,13 +71,13 @@ public class AdminExhibitController {
         }
 
         if (keyword != null && !keyword.isBlank()) {
-            String escaped = escapeLike(keyword.trim().toLowerCase(Locale.ROOT));
+            String escaped = CsvExportSupport.escapeLike(keyword.trim().toLowerCase(Locale.ROOT));
             String pattern = "%" + escaped + "%";
-            where.append(" and (lower(e.title) like ? escape '\\'"
-                    + " or lower(e.slug) like ? escape '\\'"
-                    + " or lower(coalesce(e.display_no,'')) like ? escape '\\'"
-                    + " or lower(e.model_source_ref) like ? escape '\\'"
-                    + " or lower(a.title) like ? escape '\\')");
+            where.append(" and (lower(e.title) like ? escape '!'"
+                    + " or lower(e.slug) like ? escape '!'"
+                    + " or lower(coalesce(e.display_no,'')) like ? escape '!'"
+                    + " or lower(e.model_source_ref) like ? escape '!'"
+                    + " or lower(a.title) like ? escape '!')");
             for (int i = 0; i < 5; i++) {
                 params.add(pattern);
             }
@@ -151,7 +156,8 @@ public class AdminExhibitController {
             throw new ConflictException("关联文物尚未公开，不能发布 3D 展项");
         }
         long actorId = actorId(authentication);
-        jdbc.update("update exhibits_3d set status='PUBLISHED',published_at=current_timestamp(3),updated_by=? where id=?", actorId, id);
+        jdbc.update("update exhibits_3d set status='PUBLISHED',published_at=?,updated_by=? where id=?",
+                Timestamp.from(clock.instant()), actorId, id);
         audit.record(actorId, "CONTENT", "EXHIBIT_PUBLISH", "EXHIBIT_3D", String.valueOf(id));
         guideKnowledge.invalidateAfterCommit();
         return ApiResponse.ok(find(id), "admin-exhibit-publish");
@@ -176,7 +182,8 @@ public class AdminExhibitController {
         AdminExhibitView exhibit = find(id);
         requireNotDeleted(exhibit.deleted());
         long actorId = actorId(authentication);
-        jdbc.update("update exhibits_3d set deleted_at=current_timestamp(3),deleted_by=?,updated_by=? where id=?", actorId, actorId, id);
+        jdbc.update("update exhibits_3d set deleted_at=?,deleted_by=?,updated_by=? where id=?",
+                Timestamp.from(clock.instant()), actorId, actorId, id);
         audit.record(actorId, "CONTENT", "EXHIBIT_DELETE", "EXHIBIT_3D", String.valueOf(id));
         guideKnowledge.invalidateAfterCommit();
         return ApiResponse.ok(find(id), "admin-exhibit-delete");
@@ -231,10 +238,6 @@ public class AdminExhibitController {
         if (count("select count(*) from artifacts where id=? and deleted_at is null", artifactId) != 1) {
             throw new ResourceNotFoundException("关联文物不存在或已删除");
         }
-    }
-
-    private static String escapeLike(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private long count(String sql, Object... values) { return jdbc.queryForObject(sql, Long.class, values); }

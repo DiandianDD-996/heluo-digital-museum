@@ -7,7 +7,7 @@ let cartQueue = Promise.resolve()
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { gsap } from 'gsap'
-import { ShoppingBag } from '@element-plus/icons-vue'
+import MuseumIcon from '../components/MuseumIcon.vue'
 import { apiGet, apiRequest } from '../lib/api'
 import { readPrefetchCache, writePrefetchCache } from '../lib/prefetch'
 import { localizeProductName, localizeProductSummary } from '../lib/contentLocale'
@@ -501,7 +501,7 @@ onBeforeUnmount(() => gsapContext?.revert())
     <!-- Two-Column Boutique Grid: 1fr Product Showcase + 360px Sticky Bag -->
     <div class="shop-mobile-bar">
       <div class="shop-mobile-bar__summary">
-        <ShoppingBag class="shop-mobile-bar__icon" aria-hidden="true" />
+        <MuseumIcon name="shopping-bag" class="shop-mobile-bar__icon" />
         <span>{{ shopCopy.bag }}</span>
         <strong class="font-mono">{{ itemCount }} {{ shopCopy.unit }}</strong>
       </div>
@@ -613,7 +613,7 @@ onBeforeUnmount(() => gsapContext?.revert())
       <aside class="cart-panel" data-motion="shop-panel" :aria-label="shopCopy.bag">
         <header class="cart-heading">
           <div class="cart-heading__title">
-            <ShoppingBag class="cart-heading__icon" aria-hidden="true" />
+            <MuseumIcon name="shopping-bag" class="cart-heading__icon" />
             <h2>{{ shopCopy.bag }}</h2>
           </div>
           <span class="cart-count font-mono">{{ itemCount }} {{ shopCopy.unit }}</span>

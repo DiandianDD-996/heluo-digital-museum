@@ -6,7 +6,7 @@ import com.heluo.museum.common.error.ConflictException;
 import com.heluo.museum.common.error.ContentPage;
 import com.heluo.museum.common.error.ResourceNotFoundException;
 import com.heluo.museum.common.notification.NotificationService;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -14,10 +14,15 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,11 +41,13 @@ public class OrderController {
     private final JdbcTemplate jdbc;
     private final NotificationService mail;
     private final OperationLogService audit;
+    private final Clock clock;
 
-    OrderController(JdbcTemplate jdbc, NotificationService mail, OperationLogService audit) {
+    OrderController(JdbcTemplate jdbc, NotificationService mail, OperationLogService audit, Clock clock) {
         this.jdbc = jdbc;
         this.mail = mail;
         this.audit = audit;
+        this.clock = clock;
     }
 
     @PostMapping
@@ -83,7 +90,7 @@ public class OrderController {
         jdbc.update("insert into orders(order_no,user_id,checkout_idempotency_key,payable_amount,notification_email,expires_at,status_updated_by) "
                         + "values(?,?,?,?,?,?,?)",
                 orderNo, userId, idempotencyKey, total, body.notificationEmail().trim(),
-                Timestamp.from(Instant.now().plus(30, ChronoUnit.MINUTES)), userId);
+                Timestamp.from(clock.instant().plus(30, ChronoUnit.MINUTES)), userId);
         long orderId = jdbc.queryForObject("select id from orders where order_no=?", Long.class, orderNo);
         for (Line line : lines) {
             jdbc.update("insert into order_items(order_id,product_id,product_sku_snapshot,product_name_snapshot,product_cover_url_snapshot,"
@@ -111,9 +118,21 @@ public class OrderController {
         Object[] args = java.util.Arrays.copyOf(filter, filter.length + 2);
         args[args.length - 2] = size;
         args[args.length - 1] = (page - 1) * size;
-        List<Long> ids = jdbc.query("select id from orders" + where + " order by created_at desc,id desc limit ? offset ?",
-                (rs, rowNum) -> rs.getLong(1), args);
-        return ApiResponse.ok(ContentPage.of(ids.stream().map(this::view).toList(), page, size, total), "orders");
+        List<View> headers = jdbc.query(
+                "select id,order_no,user_id,status,payable_amount,notification_email,expires_at from orders"
+                        + where + " order by created_at desc,id desc limit ? offset ?",
+                (rs, rowNum) -> new View(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getString(4),
+                        rs.getBigDecimal(5), rs.getString(6), rs.getTimestamp(7).toInstant(), List.of()),
+                args);
+        if (headers.isEmpty()) {
+            return ApiResponse.ok(ContentPage.of(headers, page, size, total), "orders");
+        }
+        Map<Long, List<Item>> groupedItems = itemsByOrderIds(headers.stream().map(View::id).toList());
+        List<View> views = headers.stream()
+                .map(h -> new View(h.id(), h.orderNo(), h.userId(), h.status(), h.payableAmount(),
+                        h.notificationEmail(), h.expiresAt(), List.copyOf(groupedItems.getOrDefault(h.id(), List.of()))))
+                .toList();
+        return ApiResponse.ok(ContentPage.of(views, page, size, total), "orders");
     }
 
     @GetMapping("/{id}")
@@ -134,7 +153,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/mock-payment")
-    @Transactional(dontRollbackOn = PaymentExpiredException.class)
+    @Transactional(noRollbackFor = PaymentExpiredException.class)
     public ApiResponse<View> pay(Authentication authentication, @PathVariable long id,
                                  @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key) {
         View view = ownedForUpdate(actorId(authentication), id);
@@ -149,12 +168,12 @@ public class OrderController {
         if (!"PENDING_PAYMENT".equals(view.status())) {
             throw new ConflictException("订单不是待支付状态");
         }
-        if (!view.expiresAt().isAfter(Instant.now())) {
+        if (!view.expiresAt().isAfter(clock.instant())) {
             expire(id, "支付超时");
             audit.record(view.userId(), "ORDER", "EXPIRE", "ORDER", String.valueOf(id));
             throw new PaymentExpiredException();
         }
-        for (Item item : view.items()) {
+        for (Item item : orderedByProductId(view.items())) {
             int changed = jdbc.update("update products set stock_quantity=stock_quantity-?,locked_stock=locked_stock-? "
                             + "where id=? and stock_quantity>=? and locked_stock>=?",
                     item.quantity(), item.quantity(), item.productId(), item.quantity(), item.quantity());
@@ -163,12 +182,13 @@ public class OrderController {
             }
         }
         String paymentNo = "PM" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+        Timestamp now = Timestamp.from(clock.instant());
         jdbc.update("insert into payment_transactions(payment_no,order_id,idempotency_key,amount,status,paid_at) "
-                        + "values(?,?,?,?,'SUCCEEDED',current_timestamp(3))",
-                paymentNo, id, key, view.payableAmount());
-        jdbc.update("update orders set status='PAID',paid_at=current_timestamp(3),status_updated_by=?,"
-                        + "status_updated_at=current_timestamp(3) where id=?",
-                view.userId(), id);
+                        + "values(?,?,?,?,'SUCCEEDED',?)",
+                paymentNo, id, key, view.payableAmount(), now);
+        jdbc.update("update orders set status='PAID',paid_at=?,status_updated_by=?,"
+                        + "status_updated_at=? where id=?",
+                now, view.userId(), now, id);
         audit.record(view.userId(), "ORDER", "MOCK_PAYMENT", "ORDER", String.valueOf(id));
         mail.sendStatusNotification(view.notificationEmail(), "模拟支付成功", "订单 " + view.orderNo() + " 已支付。");
         return ApiResponse.ok(view(id), "order-payment");
@@ -176,12 +196,28 @@ public class OrderController {
 
     private List<Line> lockCartItems(long cartId, List<Long> itemIds) {
         String marks = marks(itemIds.size());
-        return jdbc.query("select ci.id,ci.product_id,ci.quantity,p.sku,p.name,p.price,p.stock_quantity,p.locked_stock,"
-                        + "p.status,p.cover_image_url from cart_items ci join products p on p.id=ci.product_id "
-                        + "where ci.cart_id=? and ci.id in (" + marks + ") for update",
-                (rs, rowNum) -> new Line(rs.getLong(1), rs.getLong(2), rs.getInt(3), rs.getString(4), rs.getString(5),
-                        rs.getBigDecimal(6), rs.getInt(7), rs.getInt(8), rs.getString(9), rs.getString(10)),
+        List<CartSelection> selections = jdbc.query(
+                "select ci.id, ci.product_id, ci.quantity from cart_items ci "
+                        + "where ci.cart_id=? and ci.id in (" + marks + ") order by ci.product_id asc",
+                (rs, rowNum) -> new CartSelection(rs.getLong(1), rs.getLong(2), rs.getInt(3)),
                 args(cartId, itemIds));
+        List<Line> lines = new ArrayList<>(selections.size());
+        // Acquire InnoDB/H2 row locks on products one by one strictly in product_id ASC order;
+        // a JOIN ... ORDER BY p.id ASC FOR UPDATE can still lock in cart_items scan order before sorting.
+        for (CartSelection sel : selections) {
+            List<Line> locked = jdbc.query(
+                    "select sku,name,price,stock_quantity,locked_stock,status,cover_image_url "
+                            + "from products where id=? for update",
+                    (rs, rowNum) -> new Line(
+                            sel.cartItemId(), sel.productId(), sel.quantity(),
+                            rs.getString(1), rs.getString(2), rs.getBigDecimal(3),
+                            rs.getInt(4), rs.getInt(5), rs.getString(6), rs.getString(7)),
+                    sel.productId());
+            if (!locked.isEmpty()) {
+                lines.add(locked.get(0));
+            }
+        }
+        return lines;
     }
 
     private View owned(long userId, long id) {
@@ -211,12 +247,17 @@ public class OrderController {
         if (!"PENDING_PAYMENT".equals(view.status())) {
             return;
         }
-        for (Item item : view.items()) {
+        for (Item item : orderedByProductId(view.items())) {
             jdbc.update("update products set locked_stock=greatest(0,locked_stock-?) where id=?", item.quantity(), item.productId());
         }
-        jdbc.update("update orders set status='CANCELLED',cancelled_at=current_timestamp(3),cancel_reason=?,"
-                        + "status_updated_at=current_timestamp(3) where id=?",
-                reason, id);
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("update orders set status='CANCELLED',cancelled_at=?,cancel_reason=?,"
+                        + "status_updated_at=? where id=?",
+                now, reason, now, id);
+    }
+
+    private static List<Item> orderedByProductId(List<Item> items) {
+        return items.stream().sorted(Comparator.comparingLong(Item::productId)).toList();
     }
 
     private View view(long id) {
@@ -235,6 +276,24 @@ public class OrderController {
                         + "from order_items where order_id=? order by id",
                 (rs, rowNum) -> new Item(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4),
                         rs.getInt(5), rs.getBigDecimal(6)), orderId);
+    }
+
+    private Map<Long, List<Item>> itemsByOrderIds(List<Long> orderIds) {
+        Map<Long, List<Item>> grouped = new LinkedHashMap<>();
+        if (orderIds.isEmpty()) {
+            return grouped;
+        }
+        String marks = marks(orderIds.size());
+        jdbc.query("select order_id,product_id,product_name_snapshot,product_cover_url_snapshot,unit_price,quantity,subtotal_amount "
+                        + "from order_items where order_id in (" + marks + ") order by order_id asc, id asc",
+                rs -> {
+                    long orderId = rs.getLong(1);
+                    grouped.computeIfAbsent(orderId, k -> new ArrayList<>())
+                            .add(new Item(rs.getLong(2), rs.getString(3), rs.getString(4),
+                                    rs.getBigDecimal(5), rs.getInt(6), rs.getBigDecimal(7)));
+                },
+                orderIds.toArray());
+        return grouped;
     }
 
     private long cart(long userId) {
@@ -275,6 +334,9 @@ public class OrderController {
                 && !Set.of("PENDING_PAYMENT", "PAID", "CANCELLED", "COMPLETED").contains(status)) {
             throw new IllegalArgumentException("订单状态不合法");
         }
+    }
+
+    record CartSelection(long cartItemId, long productId, int quantity) {
     }
 
     record Line(long cartItemId, long productId, int quantity, String sku, String name, BigDecimal price, int stock,

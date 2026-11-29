@@ -8,8 +8,6 @@ const apiRequest = vi.hoisted(() => vi.fn())
 const auth = vi.hoisted(() => ({ token: 'admin-token', isAdmin: true, loggedIn: true, user: { nickname: 'Admin', roles: ['ADMIN'] }, initialize: vi.fn(async () => {}) }))
 vi.mock('../lib/api', () => ({ apiGet, apiRequest }))
 vi.mock('../stores/auth', () => ({ useAuthStore: () => auth }))
-vi.mock('element-plus/es/components/select/style/css', () => ({}))
-vi.mock('element-plus/es/components/option/style/css', () => ({}))
 
 import AdminContentView from './AdminContentView.vue'
 import AdminOperationsView from './AdminOperationsView.vue'
@@ -38,8 +36,6 @@ async function view(component: Component) {
     AdminShell: { template: '<div><slot name="header-actions"/><slot/></div>' },
     FluidButton: { props: ['disabled', 'loading', 'type'], template: '<button :type="type || \'button\'" :disabled="disabled || loading"><slot/></button>' },
     AdminActionButton: { props: ['disabled'], template: '<button type="button" :disabled="disabled"><slot/></button>' },
-    ElSelect: { props: ['modelValue'], emits: ['update:modelValue'], template: '<select :value="modelValue" @change="$emit(\'update:modelValue\', Number($event.target.value))"><slot/></select>' },
-    ElOption: { props: ['value', 'label'], template: '<option :value="value">{{ label }}</option>' },
   } } })
   wrappers.push(wrapper); await flushPromises(); return { wrapper, router }
 }

@@ -33,6 +33,8 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     loggedIn: (state) => Boolean(state.token && state.user),
     isAdmin: (state) => state.user?.roles.includes('ADMIN') ?? false,
+    isStaff: (state) => (state.user?.roles ?? []).some((role) =>
+      role === 'ADMIN' || role === 'CURATOR' || role === 'RECEPTIONIST' || role === 'STORE_MANAGER'),
   },
   actions: {
     async initialize() {

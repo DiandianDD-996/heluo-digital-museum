@@ -23,6 +23,22 @@ public final class SlidingWindowLimiter {
         }
     }
 
+    public synchronized boolean isLimited(Quota... quotas) {
+        Instant now = clock.instant();
+        for (Quota quota : quotas) {
+            var entries = buckets.get(quota.bucket());
+            if (entries == null) continue;
+            Instant cutoff = now.minus(quota.window());
+            while (!entries.isEmpty() && !entries.getFirst().isAfter(cutoff)) entries.removeFirst();
+            if (entries.size() >= quota.limit()) return true;
+        }
+        return false;
+    }
+
+    public synchronized void clear(String scope, String key) {
+        buckets.keySet().removeIf(bucket -> bucket.scope().equals(scope) && bucket.key().equals(key));
+    }
+
     public synchronized boolean tryAcquire(Quota... quotas) {
         Instant now = clock.instant();
         if (buckets.size() + quotas.length > MAX_BUCKETS) {

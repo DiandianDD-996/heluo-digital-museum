@@ -3,7 +3,7 @@ package com.heluo.museum.store;
 import com.heluo.museum.common.api.ApiResponse;
 import com.heluo.museum.common.error.ConflictException;
 import com.heluo.museum.common.error.ResourceNotFoundException;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
