@@ -1176,10 +1176,21 @@ async function initialize() {
       fail(viewerCopy.value.loadFailed)
     })
 
-    const resize = () => { const width = Math.max(container.value?.clientWidth ?? 1, 1), height = Math.max(container.value?.clientHeight ?? 520, 1); camera.aspect = width / height; camera.updateProjectionMatrix(); renderer.setSize(width, height, false); composer?.setSize(width, height); invalidateSpatialProjection?.() }
+    const resize = () => {
+      const width = Math.max(container.value?.clientWidth ?? 1, 1)
+      const height = Math.max(container.value?.clientHeight ?? 520, 1)
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      renderer.setSize(width, height, false)
+      composer?.setSize(width, height)
+      invalidateSpatialProjection?.()
+      updateSpatialProjection?.()
+    }
     const observer = new ResizeObserver(resize)
     resources.add(() => observer.disconnect())
     observer.observe(container.value)
+    const dockForResize = container.value.closest('.exhibit-scene')?.querySelector('.exhibit-dock')
+    if (dockForResize) observer.observe(dockForResize)
     let canvasVisible = true
     let pageVisible = !document.hidden
     const syncRenderState = () => {
