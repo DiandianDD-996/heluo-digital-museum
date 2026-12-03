@@ -131,6 +131,23 @@ function selectQuality(): PointCloudQuality {
   })
 }
 
+function isSoftwareWebGLRenderer(): boolean {
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return false
+  try {
+    const probe = document.createElement('canvas')
+    const gl = probe.getContext('webgl2') ?? probe.getContext('webgl')
+    if (!gl) return false
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
+    const rendererName = String(
+      (debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) ?? '',
+    )
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return /swiftshader|llvmpipe|software|microsoft basic render/i.test(rendererName)
+  } catch {
+    return false
+  }
+}
+
 function disposeMaterial(material: Material, disposed: Set<unknown>) {
   if (disposed.has(material)) return
   disposed.add(material)
@@ -286,12 +303,13 @@ async function initialize() {
       import('three/examples/jsm/environments/RoomEnvironment.js'),
     ])
     if (version !== initializationVersion || !container.value) return
-    quality = selectQuality()
+    const softwareRenderer = isSoftwareWebGLRenderer()
+    quality = softwareRenderer ? 'mobile' : selectQuality()
     host!.dataset.quality = quality
     host!.dataset.pointCloudState = 'idle'
     host!.dataset.renderSubmissions = '0'
     emit('quality-change', quality)
-    const renderProfile = selectExhibitRenderProfile({ mobile: quality === 'mobile' })
+    const renderProfile = selectExhibitRenderProfile({ mobile: quality === 'mobile' || softwareRenderer })
 
     const scene = new THREE.Scene()
     const releasedResources = new Set<unknown>()
@@ -324,7 +342,7 @@ async function initialize() {
     const onContextLost = (event: Event) => { event.preventDefault(); fail(viewerCopy.value.contextLost) }
     renderer.domElement.addEventListener('webglcontextlost', onContextLost)
     resources.add(() => renderer.domElement.removeEventListener('webglcontextlost', onContextLost))
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2))
+    renderer.setPixelRatio(softwareRenderer ? 1 : Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     // A museum object needs stable material values rather than an HDR-like bloom.
     // NoToneMapping prevents the light gallery from washing the bronze out on refresh.
@@ -1279,7 +1297,9 @@ async function initialize() {
       }
       try { submitRender() } catch { fail(viewerCopy.value.unavailable); return }
       updateSpatialProjection?.()
-      const measured = performanceMonitor.record(time, modelReady && !transition && !cameraTransition && !pointCloudBusy, quality)
+      const measured = softwareRenderer
+        ? undefined
+        : performanceMonitor.record(time, modelReady && !transition && !cameraTransition && !pointCloudBusy, quality)
       if (measured && host) host.dataset.renderFpsWindow = measured.fps.toFixed(2)
       if (measured?.quality) {
         quality = measured.quality
@@ -1302,8 +1322,10 @@ async function initialize() {
           renderer.shadowMap.enabled = false
         }
       }
-      if (lastRenderSubmitMs > 80) {
-        const yieldDelay = Math.min(120, Math.round(lastRenderSubmitMs))
+      if (softwareRenderer || lastRenderSubmitMs > 80) {
+        const yieldDelay = softwareRenderer
+          ? Math.max(90, Math.min(200, Math.round(lastRenderSubmitMs)))
+          : Math.min(120, Math.round(lastRenderSubmitMs))
         throttleTimerId = window.setTimeout(() => {
           throttleTimerId = 0
           if (!disposed && canvasVisible && pageVisible && !frameId) {
