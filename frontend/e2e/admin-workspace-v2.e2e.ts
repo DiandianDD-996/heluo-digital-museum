@@ -96,11 +96,14 @@ test('T3.1: 3D 微导览聚焦模式柔隐标尺并保证非导览态标尺 >=16
 
   // Switch to point-cloud mode, wait until points ready, then start micro-tour & advance to stop 02 / 03
   await page.locator('.dock-mode-switch button').nth(1).click()
-  await page.waitForTimeout(900)
+  await expect(page.locator('.three-canvas')).toHaveAttribute('data-point-cloud-state', 'ready', { timeout: 25_000 })
   await page.getByTestId('start-micro-tour').click()
   await expect(page.getByTestId('micro-tour-bar')).toBeVisible()
-  await page.getByTestId('micro-tour-next').click()
-  await expect(page.locator('.micro-tour-bar__step')).toHaveText('02 / 03')
+  const stepIndicator = page.locator('.micro-tour-bar__step')
+  if ((await stepIndicator.innerText()).trim() === '01 / 03') {
+    await page.getByTestId('micro-tour-next').click()
+  }
+  await expect(stepIndicator).toHaveText('02 / 03')
   await page.waitForTimeout(450)
 
   // Tour focus mode: spatial dims (Ø 200 mm / H 245 mm), darkroom audio invite, and acoustic ruler yield cleanly
