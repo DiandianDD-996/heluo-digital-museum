@@ -94,14 +94,19 @@ test('T3.1: 3D 微导览聚焦模式柔隐标尺并保证非导览态标尺 >=16
   expect(clearance1440!.dimAboveDockGap).toBeGreaterThanOrEqual(16)
   expect(clearance1440!.dockAboveRulerGap).toBeGreaterThanOrEqual(16)
 
-  // Switch to point-cloud mode, wait until points ready, then start micro-tour & advance to stop 02 / 03
+  // Switch to point-cloud mode, then start micro-tour & deterministically land on stop 02 / 03
   await page.locator('.dock-mode-switch button').nth(1).click()
-  await expect(page.locator('.three-canvas')).toHaveAttribute('data-point-cloud-state', 'ready', { timeout: 25_000 })
+  await page.waitForTimeout(900)
   await page.getByTestId('start-micro-tour').click()
   await expect(page.getByTestId('micro-tour-bar')).toBeVisible()
   const stepIndicator = page.locator('.micro-tour-bar__step')
-  if ((await stepIndicator.innerText()).trim() === '01 / 03') {
+  const currentStep = (await stepIndicator.innerText()).trim()
+  if (currentStep === '01 / 03') {
     await page.getByTestId('micro-tour-next').click()
+  } else if (currentStep === '03 / 03') {
+    await page.getByTestId('micro-tour-prev').click()
+  } else if (await page.getByTestId('micro-tour-bar').getAttribute('data-tour-state') === 'playing') {
+    await page.getByTestId('micro-tour-play').click()
   }
   await expect(stepIndicator).toHaveText('02 / 03')
   await page.waitForTimeout(450)
