@@ -26,6 +26,7 @@ import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const MAX_INITIAL_CSS_GZIP_BYTES = 80_000
+const MAX_WOFF2_BYTES = 120_000
 
 function findFiles(directory, extension) {
   return readdirSync(directory).flatMap((name) => {
@@ -121,6 +122,7 @@ export function collectBudgetSummary(distDir) {
     initialCssGzipBytes: cssFiles.reduce((total, file) => total + gzipBytesOf(file), 0),
     initialCssBudgetBytes: MAX_INITIAL_CSS_GZIP_BYTES,
     woff2Files: findFiles(distDir, '.woff2').length,
+    woff2Bytes: findFiles(distDir, '.woff2').reduce((total, path) => total + statSync(path).size, 0),
     // Advisory only — see the header note.
     totals: {
       javascriptGzipBytes: gzipTotal('.js'),
@@ -147,8 +149,8 @@ export function budgetFailures(summary, budget) {
       `initialCssGzipBytes: ${summary.initialCssGzipBytes} B 超过基线 ${budget.initialCssGzipBytes} B + ${Math.round((budget.maxGrowthRatio - 1) * 100)}%。`,
     )
   }
-  if (summary.woff2Files > 0) {
-    failures.push(`构建产物包含 ${summary.woff2Files} 个 WOFF2，系统中文字体方案发生回归。`)
+  if ((summary.woff2Bytes ?? 0) > MAX_WOFF2_BYTES) {
+    failures.push(`构建产物 WOFF2 总体积为 ${summary.woff2Bytes} B，超过 ${MAX_WOFF2_BYTES} B 门禁，禁止引入全量中文字体包。`)
   }
   return failures
 }

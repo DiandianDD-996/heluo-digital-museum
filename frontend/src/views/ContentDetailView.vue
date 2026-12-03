@@ -119,6 +119,12 @@ const detail = computed(() => {
   const source = artifact.value ?? article.value
   return source ? localizedContent(source, locale.value) : null
 })
+const titleParts = computed(() => {
+  const raw = detail.value?.title?.trim() ?? ''
+  const match = raw.match(/^(.+?)\s*[（(]([^）)]+)[）)]$/)
+  if (!match) return { main: raw, edition: '' }
+  return { main: match[1]!.trim(), edition: match[2]!.trim() }
+})
 const materialProfile = computed(() => getCuratorialMaterialProfile(artifact.value?.slug))
 
 const editorialCoverOverrides: Record<string, string> = {
@@ -445,9 +451,10 @@ onBeforeUnmount(() => {
         <div class="detail-header__body" data-motion="detail-header">
           <div class="detail-header__meta">
             <p class="eyebrow">{{ detail.category.name }} · {{ isArtifact ? 'OBJECT ARCHIVE' : 'CURATORIAL JOURNAL' }}</p>
+            <span v-if="titleParts.edition" class="detail-edition-tag">{{ titleParts.edition }}</span>
             <span v-if="isConcept" class="detail-concept-tag">{{ copy.conceptBadge }}</span>
           </div>
-          <h1>{{ detail.title }}</h1>
+          <h1>{{ titleParts.main }}</h1>
           <p class="detail-summary">{{ detail.summary }}</p>
 
           <!-- Specimen Plaque Card -->
@@ -741,6 +748,8 @@ onBeforeUnmount(() => {
   max-height: 484px;
   object-fit: contain;
   border-radius: var(--radius-xs);
+  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
   filter: drop-shadow(0 20px 28px var(--plinth-contact-shadow));
 }
 
@@ -751,7 +760,8 @@ onBeforeUnmount(() => {
   gap: var(--space-3);
 }
 
-.detail-concept-tag {
+.detail-concept-tag,
+.detail-edition-tag {
   display: inline-flex;
   align-items: center;
   padding: 0.2rem 0.625rem;
@@ -782,6 +792,7 @@ onBeforeUnmount(() => {
 .detail-header__body h1 {
   font-size: clamp(1.875rem, 3vw, 2.5rem);
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 .detail-summary {

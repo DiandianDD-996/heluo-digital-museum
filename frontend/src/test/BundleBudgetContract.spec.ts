@@ -137,7 +137,8 @@ describe('first-paint bundle budget', () => {
   const passing = {
     initialJsGzipBytes: 77_751,
     initialCssGzipBytes: 48_819,
-    woff2Files: 0,
+    woff2Files: 1,
+    woff2Bytes: 58_304,
   }
 
   it('passes at the baseline and within the 5% allowance', () => {
@@ -157,10 +158,10 @@ describe('first-paint bundle budget', () => {
     expect(failures.join('\n')).toMatch(/80,000|80000/)
   })
 
-  it('fails when a WOFF2 slips back into the build', () => {
-    // The system-font approach is deliberate: shipping a CJK webfont would
-    // cost megabytes.
-    const failures = budgetFailures({ ...passing, woff2Files: 1 }, budget)
+  it('fails when WOFF2 display subset exceeds the 120 KB ceiling', () => {
+    // Only a lightweight display-title subset WOFF2 (<= 120 KB) is permitted;
+    // shipping a full multi-megabyte CJK webfont must still fail the gate.
+    const failures = budgetFailures({ ...passing, woff2Files: 1, woff2Bytes: 120_001 }, budget)
     expect(failures.join('\n')).toMatch(/WOFF2/)
   })
 

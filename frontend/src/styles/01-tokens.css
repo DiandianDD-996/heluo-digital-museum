@@ -2,14 +2,22 @@
  * Palette: Crisp Museum Paper (Light) & Cold Obsidian Gallery (Dark)
  * All colors use OKLCH; no hex/rgb literals outside this token layer.
  */
+@font-face {
+  font-family: 'Heluo Display Subset';
+  src: url('../assets/fonts/heluo-display-semibold-subset.woff2') format('woff2');
+  font-weight: 500 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer tokens {
   :root {
     color-scheme: light;
     --hl-surface-inset-sheen: oklch(100% 0 0 / 0.06);
     --hl-surface-inset-sheen-strong: oklch(100% 0 0 / 0.07);
 
-    /* ── Typography (System font refinement, 0 WOFF2) ── */
-    --font-display: "Source Han Serif CN", "Noto Serif CJK SC", "Songti SC", "STSong", "FangSong", Georgia, serif;
+    /* ── Typography (Display subset WOFF2 <= 60KB + System body fonts) ── */
+    --font-display: "Heluo Display Subset", "Source Han Serif CN", "Noto Serif CJK SC", "Songti SC", "STSong", "FangSong", Georgia, serif;
     --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
     --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 

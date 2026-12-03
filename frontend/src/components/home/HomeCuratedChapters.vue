@@ -641,7 +641,7 @@ function clearAmbientSurface(event: PointerEvent) {
 }
 
 .home-theme__media--panoramic {
-  padding: var(--space-4) var(--space-4);
+  padding: 0;
 }
 
 .home-theme__media::after {
@@ -662,7 +662,17 @@ function clearAmbientSurface(event: PointerEvent) {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  -webkit-mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
   transition: transform 420ms var(--ease-curatorial);
+}
+
+.home-theme__media--panoramic img {
+  object-fit: cover;
+  object-position: 50% 48%;
+  transform: scale(1.28);
+  -webkit-mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.65) 82%, transparent 100%);
+  mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.65) 82%, transparent 100%);
 }
 
 .home-theme__copy {
@@ -701,6 +711,10 @@ function clearAmbientSurface(event: PointerEvent) {
 @media (hover: hover) and (pointer: fine) {
   .home-theme:hover .home-theme__media img {
     transform: scale(1.03);
+  }
+
+  .home-theme:hover .home-theme__media--panoramic img {
+    transform: scale(1.32);
   }
 
   .home-theme:hover .home-theme__arrow {
