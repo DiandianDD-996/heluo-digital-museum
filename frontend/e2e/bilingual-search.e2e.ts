@@ -67,8 +67,14 @@ for (const locale of ['zh-CN', 'en-US']) for (const theme of ['light', 'dark']) 
     await expect(cards).toHaveCount(4)
     const urls = await cards.evaluateAll(elements => elements.map(element => element.getAttribute('href')))
     const firstTitle = await cards.first().locator('h3').innerText()
+    const titleMatch = firstTitle.trim().match(/^(.+?)\s*[（(]([^）)]+)[）)]$/)
+    const expectedMainTitle = titleMatch ? titleMatch[1]!.trim() : firstTitle.trim()
+    const expectedEditionTag = titleMatch ? titleMatch[2]!.trim() : ''
     await cards.first().click()
-    await expect(page.locator('h1')).toHaveText(firstTitle)
+    await expect(page.locator('h1')).toHaveText(expectedMainTitle)
+    if (expectedEditionTag) {
+      await expect(page.locator('.detail-edition-tag')).toHaveText(expectedEditionTag)
+    }
     await page.goBack()
     await expect(cards).toHaveCount(4)
     await expect(search).toHaveValue('BRONZE')

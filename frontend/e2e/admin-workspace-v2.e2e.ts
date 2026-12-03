@@ -94,13 +94,24 @@ test('T3.1: 3D 微导览聚焦模式柔隐标尺并保证非导览态标尺 >=16
   expect(clearance1440!.dimAboveDockGap).toBeGreaterThanOrEqual(16)
   expect(clearance1440!.dockAboveRulerGap).toBeGreaterThanOrEqual(16)
 
-  // Switch to point-cloud mode, wait until points ready, then start micro-tour & advance to stop 02 / 03
+  // Switch to point-cloud mode, pause auto-advance first to avoid TOCTOU race, then land on stop 02 / 03
   await page.locator('.dock-mode-switch button').nth(1).click()
   await page.waitForTimeout(900)
   await page.getByTestId('start-micro-tour').click()
-  await expect(page.getByTestId('micro-tour-bar')).toBeVisible()
-  await page.getByTestId('micro-tour-next').click()
-  await expect(page.locator('.micro-tour-bar__step')).toHaveText('02 / 03')
+  const tourBar = page.getByTestId('micro-tour-bar')
+  await expect(tourBar).toBeVisible()
+  if ((await tourBar.getAttribute('data-tour-state')) === 'playing') {
+    await page.getByTestId('micro-tour-play').click()
+    await expect(tourBar).toHaveAttribute('data-tour-state', 'paused')
+  }
+  const stepIndicator = page.locator('.micro-tour-bar__step')
+  const currentStep = (await stepIndicator.innerText()).trim()
+  if (currentStep === '01 / 03') {
+    await page.getByTestId('micro-tour-next').click()
+  } else if (currentStep === '03 / 03') {
+    await page.getByTestId('micro-tour-prev').click()
+  }
+  await expect(stepIndicator).toHaveText('02 / 03')
   await page.waitForTimeout(450)
 
   // Tour focus mode: spatial dims (Ø 200 mm / H 245 mm), darkroom audio invite, and acoustic ruler yield cleanly
@@ -131,18 +142,27 @@ test('T3.1: 3D 微导览聚焦模式柔隐标尺并保证非导览态标尺 >=16
 
   // Verify 390x844 mobile viewport clearance as well
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.waitForTimeout(250)
-  const mobileBounds = await page.evaluate(() => {
-    const doc = document.documentElement
-    const dim = document.querySelector('[data-testid="three-dim-width"]')?.getBoundingClientRect()
-    const dock = document.querySelector('.exhibit-dock')?.getBoundingClientRect()
-    return {
-      overflowX: doc.scrollWidth > doc.clientWidth,
-      dimAboveDockGap: dim && dock ? dock.top - dim.bottom : 999,
-    }
-  })
-  expect(mobileBounds.overflowX).toBe(false)
-  expect(mobileBounds.dimAboveDockGap).toBeGreaterThanOrEqual(16)
+  await expect.poll(async () => {
+    return page.evaluate(() => {
+      const doc = document.documentElement
+      const dim = document.querySelector('[data-testid="three-dim-width"]')?.getBoundingClientRect()
+      const dock = document.querySelector('.exhibit-dock')?.getBoundingClientRect()
+      return {
+        overflowX: doc.scrollWidth > doc.clientWidth,
+        dimAboveDockGap: dim && dock ? dock.top - dim.bottom : 999,
+      }
+    })
+  }, { timeout: 10_000 }).toEqual(expect.objectContaining({
+    overflowX: false,
+    dimAboveDockGap: expect.any(Number),
+  }))
+  await expect.poll(async () => {
+    return page.evaluate(() => {
+      const dim = document.querySelector('[data-testid="three-dim-width"]')?.getBoundingClientRect()
+      const dock = document.querySelector('.exhibit-dock')?.getBoundingClientRect()
+      return dim && dock ? dock.top - dim.bottom : 999
+    })
+  }, { timeout: 10_000 }).toBeGreaterThanOrEqual(16)
 })
 
 test('后台 2.0 全链路：看板口径与周期切换、月历与 V33 核销码快核、媒体上传回读、+10 补货与订单 BOM CSV', async ({ page, request }) => {

@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(properties = {
         "spring.profiles.active=test,pocketbay",
         "spring.datasource.url=jdbc:h2:mem:museum-static-cache;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+        "museum.media.upload-dir=${java.io.tmpdir}/heluo-museum-test-uploads-static-cache",
         "museum.bootstrap.enabled=true",
         "museum.bootstrap.admin-username=static-cache-admin",
         "museum.bootstrap.admin-password=only-for-static-cache-tests"

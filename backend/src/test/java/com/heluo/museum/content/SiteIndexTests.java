@@ -21,6 +21,7 @@ import org.xml.sax.InputSource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "spring.profiles.active=test,pocketbay",
     "spring.datasource.url=jdbc:h2:mem:site-index;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+    "museum.media.upload-dir=${java.io.tmpdir}/heluo-museum-test-uploads-site-index",
     "museum.mail.public-base-url=https://museum.example",
     "museum.bootstrap.enabled=true",
     "museum.bootstrap.admin-username=index_test_admin",

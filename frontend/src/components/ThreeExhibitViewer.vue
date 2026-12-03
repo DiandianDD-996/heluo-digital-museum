@@ -64,10 +64,12 @@ const projectedDims = ref<{ hx: number; hy: number; wx: number; wy: number; visi
 const stageSize = ref<{ w: number; h: number }>({ w: 800, h: 600 })
 let syncSpatialCageVisibility: ((visible: boolean) => void) | undefined
 let updateSpatialProjection: (() => void) | undefined
+let invalidateSpatialProjection: (() => void) | undefined
 
 watch(() => [props.showSpatialGuide, props.tourFocusMode, props.activePart] as const, ([guide, focusMode]) => {
   const showCageAndDims = Boolean(guide && !focusMode)
   syncSpatialCageVisibility?.(showCageAndDims)
+  invalidateSpatialProjection?.()
   if (!guide && !focusMode) {
     projectedPins.value = []
     projectedDims.value = { hx: 0, hy: 0, wx: 0, wy: 0, visible: false }
@@ -127,6 +129,23 @@ function selectQuality(): PointCloudQuality {
     cores: nav.hardwareConcurrency,
     memoryGiB: nav.deviceMemory,
   })
+}
+
+function isSoftwareWebGLRenderer(): boolean {
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return false
+  try {
+    const probe = document.createElement('canvas')
+    const gl = probe.getContext('webgl2') ?? probe.getContext('webgl')
+    if (!gl) return false
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
+    const rendererName = String(
+      (debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) ?? '',
+    )
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return /swiftshader|llvmpipe|software|microsoft basic render/i.test(rendererName)
+  } catch {
+    return false
+  }
 }
 
 function disposeMaterial(material: Material, disposed: Set<unknown>) {
@@ -238,6 +257,8 @@ async function initialize() {
       cameraRef = undefined
       targetRef = undefined
       syncSpatialCageVisibility = undefined
+      updateSpatialProjection = undefined
+      invalidateSpatialProjection = undefined
       changeMode = () => undefined
       cleanup = undefined
     }
@@ -282,12 +303,13 @@ async function initialize() {
       import('three/examples/jsm/environments/RoomEnvironment.js'),
     ])
     if (version !== initializationVersion || !container.value) return
-    quality = selectQuality()
+    const softwareRenderer = isSoftwareWebGLRenderer()
+    quality = softwareRenderer ? 'mobile' : selectQuality()
     host!.dataset.quality = quality
     host!.dataset.pointCloudState = 'idle'
     host!.dataset.renderSubmissions = '0'
     emit('quality-change', quality)
-    const renderProfile = selectExhibitRenderProfile({ mobile: quality === 'mobile' })
+    const renderProfile = selectExhibitRenderProfile({ mobile: quality === 'mobile' || softwareRenderer })
 
     const scene = new THREE.Scene()
     const releasedResources = new Set<unknown>()
@@ -320,7 +342,7 @@ async function initialize() {
     const onContextLost = (event: Event) => { event.preventDefault(); fail(viewerCopy.value.contextLost) }
     renderer.domElement.addEventListener('webglcontextlost', onContextLost)
     resources.add(() => renderer.domElement.removeEventListener('webglcontextlost', onContextLost))
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2))
+    renderer.setPixelRatio(softwareRenderer ? 1 : Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     // A museum object needs stable material values rather than an HDR-like bloom.
     // NoToneMapping prevents the light gallery from washing the bronze out on refresh.
@@ -566,8 +588,20 @@ async function initialize() {
     resources.add(() => pointCloudController?.abort())
     let requestedMode: DisplayMode = props.initialMode
     let frameId = 0
-    resources.add(() => cancelAnimationFrame(frameId))
+    let throttleTimerId = 0
+    const stopScheduledRender = () => {
+      if (frameId) {
+        cancelAnimationFrame(frameId)
+        frameId = 0
+      }
+      if (throttleTimerId) {
+        window.clearTimeout(throttleTimerId)
+        throttleTimerId = 0
+      }
+    }
+    resources.add(stopScheduledRender)
     let previousRenderTime = 0
+    let lastRenderSubmitMs = 0
     let modelReady = false
     let pointCloudBusy = false
     let renderSubmissions = 0
@@ -578,6 +612,7 @@ async function initialize() {
       if (composer) composer.render(); else renderer.render(scene, camera)
       const finished = performance.now()
       const duration = finished - started
+      lastRenderSubmitMs = duration
       renderSubmissions += 1
       if (host) {
         host.dataset.renderSubmissions = String(renderSubmissions)
@@ -885,6 +920,7 @@ async function initialize() {
     }
 
     updateSpatialProjection = undefined
+    invalidateSpatialProjection = undefined
     const loader = new loaderModule.GLTFLoader()
     loader.setMeshoptDecoder(meshoptModule.MeshoptDecoder)
     emit('state-change', 'loading-model')
@@ -1014,24 +1050,42 @@ async function initialize() {
         const hMid3D = new THREE.Vector3(rx + 0.12, wCenter.y, rz)
         const wMid3D = new THREE.Vector3(0, worldBounds.min.y - 0.12, worldBounds.max.z * 0.78)
 
+        let cachedSpatialLayout: { cw: number; ch: number; safeBottomEdge: number } | null = null
+        let lastProjectionKey = ''
+        invalidateSpatialProjection = () => {
+          cachedSpatialLayout = null
+          lastProjectionKey = ''
+        }
+
         updateSpatialProjection = () => {
           const showPins = Boolean(props.showSpatialGuide || props.tourFocusMode)
           const showDims = Boolean(props.showSpatialGuide && !props.tourFocusMode)
           if (!showPins || !container.value) return
-          const cw = container.value.clientWidth || 1
-          const ch = container.value.clientHeight || 1
-          stageSize.value = { w: cw, h: ch }
-
-          const containerRect = container.value.getBoundingClientRect()
-          const dockEl = container.value.closest('.exhibit-scene')?.querySelector('.exhibit-dock')
-          let safeBottomEdge = ch - 196
-          if (dockEl && containerRect.height > 0) {
-            const dockRect = dockEl.getBoundingClientRect()
-            if (dockRect.height > 0) {
-              // Preserve >= 16px safety gap above dock (badge ~26px + >= 20px margin).
-              safeBottomEdge = Math.min(safeBottomEdge, dockRect.top - containerRect.top - 48)
+          if (!cachedSpatialLayout) {
+            const cw = container.value.clientWidth || 1
+            const ch = container.value.clientHeight || 1
+            const containerRect = container.value.getBoundingClientRect()
+            const dockEl = container.value.closest('.exhibit-scene')?.querySelector('.exhibit-dock')
+            let safeBottomEdge = ch - 196
+            if (dockEl && containerRect.height > 0) {
+              const dockRect = dockEl.getBoundingClientRect()
+              if (dockRect.height > 0) {
+                // Preserve >= 16px safety gap above dock (badge ~26px + >= 20px margin).
+                safeBottomEdge = Math.min(safeBottomEdge, dockRect.top - containerRect.top - 48)
+              }
             }
+            cachedSpatialLayout = { cw, ch, safeBottomEdge }
           }
+          const { cw, ch, safeBottomEdge } = cachedSpatialLayout
+          const m = camera.matrixWorldInverse.elements
+          const p = camera.projectionMatrix.elements
+          const projectionKey = `${cw}|${ch}|${Math.round(safeBottomEdge)}|${showDims ? 1 : 0}|${props.tourFocusMode ? 1 : 0}|${props.activePart ?? ''}|${Math.round(m[0] * 1000)},${Math.round(m[1] * 1000)},${Math.round(m[2] * 1000)},${Math.round(m[4] * 1000)},${Math.round(m[5] * 1000)},${Math.round(m[6] * 1000)},${Math.round(m[8] * 1000)},${Math.round(m[9] * 1000)},${Math.round(m[10] * 1000)},${Math.round(m[12] * 1000)},${Math.round(m[13] * 1000)},${Math.round(m[14] * 1000)}|${Math.round(p[0] * 1000)},${Math.round(p[5] * 1000)}`
+          if (projectionKey === lastProjectionKey) return
+          lastProjectionKey = projectionKey
+          if (stageSize.value.w !== cw || stageSize.value.h !== ch) {
+            stageSize.value = { w: cw, h: ch }
+          }
+
           const maxDimY = Math.max(96, safeBottomEdge)
           const maxCalloutY = Math.max(88, safeBottomEdge - 28)
 
@@ -1122,10 +1176,23 @@ async function initialize() {
       fail(viewerCopy.value.loadFailed)
     })
 
-    const resize = () => { const width = Math.max(container.value?.clientWidth ?? 1, 1), height = Math.max(container.value?.clientHeight ?? 520, 1); camera.aspect = width / height; camera.updateProjectionMatrix(); renderer.setSize(width, height, false); composer?.setSize(width, height) }
+    const resize = () => {
+      const width = Math.max(container.value?.clientWidth ?? 1, 1)
+      const height = Math.max(container.value?.clientHeight ?? 520, 1)
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      renderer.setSize(width, height, false)
+      composer?.setSize(width, height)
+      invalidateSpatialProjection?.()
+      updateSpatialProjection?.()
+    }
     const observer = new ResizeObserver(resize)
     resources.add(() => observer.disconnect())
     observer.observe(container.value)
+    const dockForResize = container.value.closest('.exhibit-scene')?.querySelector('.exhibit-dock')
+    if (dockForResize) observer.observe(dockForResize)
+    window.addEventListener('resize', resize, { passive: true })
+    resources.add(() => window.removeEventListener('resize', resize))
     let canvasVisible = true
     let pageVisible = !document.hidden
     const syncRenderState = () => {
@@ -1136,7 +1203,7 @@ async function initialize() {
     }
     function startRendering() {
       syncRenderState()
-      if (disposed || frameId || !canvasVisible || !pageVisible) return
+      if (disposed || frameId || throttleTimerId || !canvasVisible || !pageVisible) return
       previousRenderTime = 0
       performanceMonitor.reset()
       frameId = requestAnimationFrame(animate)
@@ -1145,7 +1212,7 @@ async function initialize() {
       if (disposed) return
       canvasVisible = entry?.isIntersecting ?? true
       if (canvasVisible) startRendering()
-      else if (frameId) { cancelAnimationFrame(frameId); frameId = 0 }
+      else stopScheduledRender()
       syncRenderState()
     }, { rootMargin: '120px' })
     resources.add(() => visibilityObserver.disconnect())
@@ -1153,7 +1220,7 @@ async function initialize() {
     const onDocumentVisibility = () => {
       pageVisible = !document.hidden
       if (pageVisible) startRendering()
-      else if (frameId) { cancelAnimationFrame(frameId); frameId = 0 }
+      else stopScheduledRender()
       syncRenderState()
     }
     document.addEventListener('visibilitychange', onDocumentVisibility)
@@ -1243,7 +1310,9 @@ async function initialize() {
       }
       try { submitRender() } catch { fail(viewerCopy.value.unavailable); return }
       updateSpatialProjection?.()
-      const measured = performanceMonitor.record(time, modelReady && !transition && !cameraTransition && !pointCloudBusy, quality)
+      const measured = softwareRenderer
+        ? undefined
+        : performanceMonitor.record(time, modelReady && !transition && !cameraTransition && !pointCloudBusy, quality)
       if (measured && host) host.dataset.renderFpsWindow = measured.fps.toFixed(2)
       if (measured?.quality) {
         quality = measured.quality
@@ -1266,7 +1335,19 @@ async function initialize() {
           renderer.shadowMap.enabled = false
         }
       }
-      frameId = requestAnimationFrame(animate)
+      if (softwareRenderer || lastRenderSubmitMs > 80) {
+        const yieldDelay = softwareRenderer
+          ? Math.max(90, Math.min(200, Math.round(lastRenderSubmitMs)))
+          : Math.min(120, Math.round(lastRenderSubmitMs))
+        throttleTimerId = window.setTimeout(() => {
+          throttleTimerId = 0
+          if (!disposed && canvasVisible && pageVisible && !frameId) {
+            frameId = requestAnimationFrame(animate)
+          }
+        }, yieldDelay)
+      } else {
+        frameId = requestAnimationFrame(animate)
+      }
     }
     resize(); startRendering()
   } catch {
