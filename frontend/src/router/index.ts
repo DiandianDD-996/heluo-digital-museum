@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouterScrollBehavior } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { ALL_ADMIN_ROLES, hasAdminAccess } from '../lib/adminRbac'
 import { installInkTransitions } from '../lib/inkTransitions'
 
 const HomeView = () => import('../views/HomeView.vue')
@@ -39,20 +40,20 @@ const routes = [
   { path: '/profile', name: 'profile', component: ProfileView, meta: { title: '个人中心', requiresAuth: true } },
 
   // Admin 2.0 routes (all lazily loaded)
-  { path: '/admin', name: 'admin', component: AdminDashboardView, meta: { title: '运营看板', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/content', redirect: '/admin/artifacts', meta: { requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/artifacts', name: 'admin-artifacts', component: AdminContentView, props: { lockedTab: 'artifacts' }, meta: { title: '馆藏文物', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/articles', name: 'admin-articles', component: AdminContentView, props: { lockedTab: 'articles' }, meta: { title: '文化专题', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/exhibits', name: 'admin-exhibits', component: AdminExhibitsView, meta: { title: '3D 数字展项', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/categories', name: 'admin-categories', component: AdminCategoriesView, meta: { title: '展陈分类', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/appointments', name: 'admin-appointments', component: AdminAppointmentsView, meta: { title: '预约与核销', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/slots', name: 'admin-slots', component: AdminSlotsView, meta: { title: '排班与时段', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/products', name: 'admin-products', component: AdminProductsView, meta: { title: '文创商品', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/orders', name: 'admin-orders', component: AdminOrdersView, meta: { title: '商城订单', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/users', name: 'admin-users', component: AdminUsersView, meta: { title: '观众账号', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/guide', name: 'admin-guide', component: AdminGuideView, meta: { title: '洛笙 AI 治理', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/logs', name: 'admin-logs', component: AdminLogsView, meta: { title: '审计日志', requiresAuth: true, role: 'ADMIN' } },
-  { path: '/admin/operations', name: 'admin-operations', component: AdminOperationsView, meta: { title: '运营管理', requiresAuth: true, role: 'ADMIN' } },
+  { path: '/admin', name: 'admin', component: AdminDashboardView, meta: { title: '运营看板', requiresAuth: true, roles: ALL_ADMIN_ROLES } },
+  { path: '/admin/content', redirect: '/admin/artifacts', meta: { requiresAuth: true, roles: ['ADMIN', 'CURATOR'] } },
+  { path: '/admin/artifacts', name: 'admin-artifacts', component: AdminContentView, props: { lockedTab: 'artifacts' }, meta: { title: '馆藏文物', requiresAuth: true, roles: ['ADMIN', 'CURATOR'] } },
+  { path: '/admin/articles', name: 'admin-articles', component: AdminContentView, props: { lockedTab: 'articles' }, meta: { title: '文化专题', requiresAuth: true, roles: ['ADMIN', 'CURATOR'] } },
+  { path: '/admin/exhibits', name: 'admin-exhibits', component: AdminExhibitsView, meta: { title: '3D 数字展项', requiresAuth: true, roles: ['ADMIN', 'CURATOR'] } },
+  { path: '/admin/categories', name: 'admin-categories', component: AdminCategoriesView, meta: { title: '展陈分类', requiresAuth: true, roles: ['ADMIN', 'CURATOR'] } },
+  { path: '/admin/appointments', name: 'admin-appointments', component: AdminAppointmentsView, meta: { title: '预约与核销', requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
+  { path: '/admin/slots', name: 'admin-slots', component: AdminSlotsView, meta: { title: '排班与时段', requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
+  { path: '/admin/products', name: 'admin-products', component: AdminProductsView, meta: { title: '文创商品', requiresAuth: true, roles: ['ADMIN', 'STORE_MANAGER'] } },
+  { path: '/admin/orders', name: 'admin-orders', component: AdminOrdersView, meta: { title: '商城订单', requiresAuth: true, roles: ['ADMIN', 'STORE_MANAGER'] } },
+  { path: '/admin/users', name: 'admin-users', component: AdminUsersView, meta: { title: '账号与权限', requiresAuth: true, roles: ['ADMIN'] } },
+  { path: '/admin/guide', name: 'admin-guide', component: AdminGuideView, meta: { title: '洛笙 AI 治理', requiresAuth: true, roles: ['ADMIN'] } },
+  { path: '/admin/logs', name: 'admin-logs', component: AdminLogsView, meta: { title: '审计日志', requiresAuth: true, roles: ['ADMIN'] } },
+  { path: '/admin/operations', name: 'admin-operations', component: AdminOperationsView, meta: { title: '运营管理', requiresAuth: true, roles: ['ADMIN'] } },
 
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue'), meta: { title: '页面不存在' } },
 ]
@@ -75,13 +76,20 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
-  const requiredRole = to.matched.find((record) => record.meta.role)?.meta.role
-  if (!requiresAuth && !requiredRole) return true
+  const requiredRoles = to.matched.find((record) => Array.isArray(record.meta.roles) || record.meta.role)?.meta
+  const allowedRoles = Array.isArray(requiredRoles?.roles)
+    ? (requiredRoles.roles as string[])
+    : requiredRoles?.role
+      ? [String(requiredRoles.role)]
+      : null
+  if (!requiresAuth && !allowedRoles) return true
   const auth = useAuthStore()
   await auth.initialize()
   if (auth.token && auth.initializationError) return true
   if (!auth.loggedIn) return { name: 'login', query: { returnTo: to.fullPath } }
-  if (requiredRole && !auth.user?.roles.includes(String(requiredRole))) return { name: 'home' }
+  if (allowedRoles && !hasAdminAccess(auth, allowedRoles)) {
+    return hasAdminAccess(auth, ALL_ADMIN_ROLES) ? { name: 'admin' } : { name: 'home' }
+  }
   return true
 })
 

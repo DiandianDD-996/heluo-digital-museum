@@ -236,6 +236,15 @@ describe('AdminSlotsView & AdminAppointmentsView', () => {
     await wrapper.get('[data-testid="quick-checkin-confirm"]').trigger('click')
     await flushPromises()
     expect(apiRequest).toHaveBeenCalledWith(
+      '/admin/appointments/88/check-in',
+      'POST',
+      { verificationCode: 'A1B2C3D4E5' },
+      'admin-token',
+    )
+
+    await wrapper.get('[data-testid="quick-checkin-direct"]').trigger('click')
+    await flushPromises()
+    expect(apiRequest).toHaveBeenCalledWith(
       '/admin/appointments/check-in-by-code',
       'POST',
       { verificationCode: 'A1B2C3D4E5' },

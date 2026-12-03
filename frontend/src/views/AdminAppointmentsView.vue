@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'
 import { downloadAdminCsv } from '../lib/adminCsvExport'
+import { hasAdminAccess } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 import { refreshAdminNavCounts } from '../composables/useAdminNavCounts'
 import AdminShell from '../components/AdminShell.vue'
@@ -120,7 +121,7 @@ async function loadAppointments() {
   try {
     await auth.initialize()
     if (seq !== loadSeq) return
-    if (!auth.isAdmin) {
+    if (!hasAdminAccess(auth, ['ADMIN', 'RECEPTIONIST'])) {
       await router.replace('/login')
       return
     }
@@ -230,6 +231,38 @@ async function quickCheckInByCode(explicitCode?: string) {
     await Promise.all([loadAppointments(), refreshAdminNavCounts(true)])
   } catch (reason) {
     lookupError.value = reason instanceof Error ? reason.message : '快速核销失败。'
+  } finally {
+    mutating.value = false
+  }
+}
+
+async function checkInLookupAppointment(item: AppointmentView) {
+  const code = (item.verificationCode || '').trim()
+  if (!/^[0-9A-Fa-f]{10}$/.test(code)) {
+    lookupError.value = '请输入正确的 10 位十六进制入馆核验码。'
+    return
+  }
+  if (mutating.value) return
+  mutating.value = true
+  lookupError.value = ''
+  error.value = ''
+  message.value = ''
+  try {
+    const updated = await apiRequest<AppointmentView>(
+      `/admin/appointments/${item.id}/check-in`,
+      'POST',
+      { verificationCode: code },
+      auth.token,
+    )
+    message.value = `已完成入馆核销：${updated.contactName}（${updated.visitorCount} 人 · ${updated.appointmentNo}）。`
+    lookupResult.value = {
+      appointment: updated,
+      canCheckInNow: false,
+      checkInHint: '该预约已完成入馆核销',
+    }
+    await Promise.all([loadAppointments(), refreshAdminNavCounts(true)])
+  } catch (reason) {
+    lookupError.value = reason instanceof Error ? reason.message : '入馆核销失败。'
   } finally {
     mutating.value = false
   }
@@ -365,7 +398,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell
-    v-if="auth.isAdmin"
+    v-if="hasAdminAccess(auth, ['ADMIN', 'RECEPTIONIST'])"
     title="预约与现场核销"
     description="支持前厅扫码/输码快速核验入馆、全库多维检索筛选与入馆名单 CSV 导出。"
     section="appointments"
@@ -465,7 +498,7 @@ onBeforeUnmount(() => {
             type="button"
             data-testid="quick-checkin-confirm"
             :loading="mutating"
-            @click="quickCheckInByCode(lookupResult.appointment.verificationCode)"
+            @click="checkInLookupAppointment(lookupResult.appointment)"
           >
             立即核销入馆
           </FluidButton>

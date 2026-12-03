@@ -5,7 +5,7 @@ import com.heluo.museum.common.audit.OperationLogService;
 import com.heluo.museum.common.error.ContentPage;
 import com.heluo.museum.common.error.ConflictException;
 import com.heluo.museum.common.error.ResourceNotFoundException;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -82,8 +83,9 @@ public class AppointmentController {
             throw new ConflictException("预约时段名额不足");
         }
         String appointmentNo = "AP" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
-        jdbc.update("insert into appointments(appointment_no,user_id,slot_id,visitor_count,contact_name,contact_phone,contact_email,notes,creation_idempotency_key) "
-                        + "values(?,?,?,?,?,?,?,?,?)", appointmentNo, userId, body.slotId(), body.visitorCount(), body.contactName().trim(),
+        String verificationCode = verification.code(appointmentNo);
+        jdbc.update("insert into appointments(appointment_no,verification_code,user_id,slot_id,visitor_count,contact_name,contact_phone,contact_email,notes,creation_idempotency_key) "
+                        + "values(?,?,?,?,?,?,?,?,?,?)", appointmentNo, verificationCode, userId, body.slotId(), body.visitorCount(), body.contactName().trim(),
                 body.contactPhone().trim(), body.contactEmail().trim(), blank(body.notes()), idempotencyKey);
         long id = jdbc.queryForObject("select id from appointments where appointment_no=?", Long.class, appointmentNo);
         jdbc.update("insert into appointment_active_keys(user_id,slot_id,appointment_id) values(?,?,?)", userId, body.slotId(), id);
@@ -134,9 +136,9 @@ public class AppointmentController {
         if (!appointment.startAt().minusHours(2).isAfter(LocalDateTime.now(clock))) {
             throw new ConflictException("距开始时间不足两小时，无法自行取消");
         }
-        int changed = jdbc.update("update appointments set status='CANCELLED',cancel_reason=?,cancelled_at=current_timestamp(3) "
+        int changed = jdbc.update("update appointments set status='CANCELLED',cancel_reason=?,cancelled_at=? "
                         + "where id=? and status in ('PENDING','CONFIRMED')",
-                body == null ? null : blank(body.reason()), id);
+                body == null ? null : blank(body.reason()), Timestamp.from(clock.instant()), id);
         if (changed != 1) throw new ConflictException("预约状态已变化，请刷新后重试");
         jdbc.update("delete from appointment_active_keys where appointment_id=?", id);
         int released = jdbc.update("update appointment_slots set reserved_people=reserved_people-? where id=? and reserved_people>=?",
@@ -147,7 +149,7 @@ public class AppointmentController {
     }
 
     static String selectAppointments() {
-        return "select a.id,a.appointment_no,a.user_id,a.slot_id,a.visitor_count,a.contact_name,a.contact_phone,a.contact_email,"
+        return "select a.id,a.appointment_no,a.verification_code,a.user_id,a.slot_id,a.visitor_count,a.contact_name,a.contact_phone,a.contact_email,"
                 + "a.notes,a.status,a.cancel_reason,s.visit_date,s.start_time,s.end_time from appointments a "
                 + "join appointment_slots s on s.id=a.slot_id";
     }
@@ -157,10 +159,12 @@ public class AppointmentController {
         LocalTime start = rs.getTime("start_time").toLocalTime();
         LocalTime end = rs.getTime("end_time").toLocalTime();
         String number = rs.getString("appointment_no");
+        String persistedCode = rs.getString("verification_code");
+        String resolvedCode = (persistedCode != null && !persistedCode.isBlank()) ? persistedCode : verification.code(number);
         return new AppointmentView(rs.getLong("id"), number, rs.getLong("user_id"), rs.getLong("slot_id"),
                 rs.getInt("visitor_count"), rs.getString("contact_name"), rs.getString("contact_phone"), rs.getString("contact_email"),
                 empty(rs.getString("notes")), rs.getString("status"), empty(rs.getString("cancel_reason")), date, start, end,
-                LocalDateTime.of(date, start), verification.code(number));
+                LocalDateTime.of(date, start), resolvedCode);
     }
 
     AppointmentView appointmentById(long id) {

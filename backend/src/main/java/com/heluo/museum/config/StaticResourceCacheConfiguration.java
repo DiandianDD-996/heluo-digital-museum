@@ -5,9 +5,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,10 +30,26 @@ public class StaticResourceCacheConfiguration implements WebMvcConfigurer {
     private static final String SHORT = CacheControl.maxAge(Duration.ofDays(1)).cachePublic().getHeaderValue();
     private static final String HTML = "no-cache, must-revalidate";
 
+    private final Path uploadRoot;
+
+    public StaticResourceCacheConfiguration(@Value("${museum.media.upload-dir:./var/uploads}") String uploadDir) {
+        this.uploadRoot = Path.of(uploadDir).toAbsolutePath().normalize();
+        try {
+            Files.createDirectories(this.uploadRoot);
+        } catch (IOException ignored) {
+            // LocalMediaStorageService will report initialization errors if storage is unusable.
+        }
+    }
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        String uploadUri = uploadRoot.toUri().toString();
+        if (!uploadUri.endsWith("/")) {
+            uploadUri += "/";
+        }
         registry.addResourceHandler("/assets/**").addResourceLocations("classpath:/static/assets/");
         registry.addResourceHandler("/media/**").addResourceLocations("classpath:/static/media/");
+        registry.addResourceHandler("/uploads/**").addResourceLocations(uploadUri);
         registry.addResourceHandler("/favicon.svg").addResourceLocations("classpath:/static/");
     }
 
@@ -57,6 +76,9 @@ public class StaticResourceCacheConfiguration implements WebMvcConfigurer {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if ("/index.html".equals(path) && exists(path)) {
             return HTML;
+        }
+        if (path.startsWith("/uploads/") && !path.contains("..")) {
+            return IMMUTABLE;
         }
         if (!(path.startsWith("/assets/") || path.startsWith("/media/") || "/favicon.svg".equals(path))
                 || !exists(path)) {

@@ -32,8 +32,6 @@ vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
   return { ...actual, useRouter: () => router, useRoute: () => route }
 })
-vi.mock('element-plus/es/components/select/style/css', () => ({}))
-vi.mock('element-plus/es/components/option/style/css', () => ({}))
 
 import AdminContentView from './AdminContentView.vue'
 import AdminOperationsView from './AdminOperationsView.vue'

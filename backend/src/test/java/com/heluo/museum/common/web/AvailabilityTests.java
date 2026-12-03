@@ -15,6 +15,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -34,9 +35,10 @@ class AvailabilityTests {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void authenticationDatabaseFailureReturns503WithCorrelatedEnvelopeInsteadOf401() throws Exception {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class)))
+        when(jdbc.query(anyString(), any(RowMapper.class), any(Object[].class)))
                 .thenThrow(new DataAccessResourceFailureException("private-host password=private-value"));
         String secret = "test-only-secret-must-be-at-least-32-bytes-long";
         var mapper = new ObjectMapper();

@@ -3,6 +3,7 @@ import '../styles/07-admin.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiRequest } from '../lib/api'
+import { hasAdminAccess } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 import AdminShell from '../components/AdminShell.vue'
@@ -61,7 +62,7 @@ async function load() {
   error.value = ''
   try {
     await auth.initialize()
-    if (!auth.isAdmin) {
+    if (!hasAdminAccess(auth, ['ADMIN', 'CURATOR'])) {
       await router.replace('/login')
       return
     }
@@ -183,7 +184,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell
-    v-if="auth.isAdmin"
+    v-if="hasAdminAccess(auth, ['ADMIN', 'CURATOR'])"
     title="展陈分类管理"
     description="维护博物馆馆藏与专题的中英文分类编码、排序权重及前台启用状态。"
     section="categories"

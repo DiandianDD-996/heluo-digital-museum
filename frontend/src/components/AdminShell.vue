@@ -4,6 +4,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import MuseumBrandSeal from './MuseumBrandSeal.vue'
 import AdminCommandPalette from './AdminCommandPalette.vue'
 import { useTheme } from '../stores/theme'
+import { useAuthStore } from '../stores/auth'
+import { ALL_ADMIN_ROLES, hasAdminAccess, type AdminRoleCode } from '../lib/adminRbac'
 import { useAdminNavCounts } from '../composables/useAdminNavCounts'
 
 export type AdminSection =
@@ -27,6 +29,7 @@ interface NavItem {
   to: string
   label: string
   sub: string
+  roles: readonly AdminRoleCode[]
   badgeKey?: 'pendingAppointments' | 'lowStockProducts' | 'paidOrders'
 }
 
@@ -40,6 +43,7 @@ const props = defineProps<{ title: string; description: string; section: AdminSe
 
 const SIDEBAR_STORAGE_KEY = 'heluo.admin.sidebarCollapsed'
 const route = useRoute()
+const auth = useAuthStore()
 const { isDark, toggle } = useTheme()
 const { counts, refresh } = useAdminNavCounts()
 
@@ -52,45 +56,51 @@ const navGroups: NavGroup[] = [
     key: 'overview',
     label: '馆务总览',
     items: [
-      { id: 'dashboard', to: '/admin', label: '运营看板', sub: '人流与趋势' },
+      { id: 'dashboard', to: '/admin', label: '运营看板', sub: '人流与趋势', roles: ALL_ADMIN_ROLES },
     ],
   },
   {
     key: 'curation',
     label: '策展与典藏',
     items: [
-      { id: 'artifacts', to: '/admin/artifacts', label: '馆藏文物', sub: '档案与双语' },
-      { id: 'articles', to: '/admin/articles', label: '文化专题', sub: '图录与文章' },
-      { id: 'exhibits', to: '/admin/exhibits', label: '3D 数字展项', sub: '点云与光学' },
-      { id: 'categories', to: '/admin/categories', label: '展陈分类', sub: '分类与排序' },
+      { id: 'artifacts', to: '/admin/artifacts', label: '馆藏文物', sub: '档案与双语', roles: ['ADMIN', 'CURATOR'] },
+      { id: 'articles', to: '/admin/articles', label: '文化专题', sub: '图录与文章', roles: ['ADMIN', 'CURATOR'] },
+      { id: 'exhibits', to: '/admin/exhibits', label: '3D 数字展项', sub: '点云与光学', roles: ['ADMIN', 'CURATOR'] },
+      { id: 'categories', to: '/admin/categories', label: '展陈分类', sub: '分类与排序', roles: ['ADMIN', 'CURATOR'] },
     ],
   },
   {
     key: 'visits',
     label: '参观与预约',
     items: [
-      { id: 'appointments', to: '/admin/appointments', label: '预约与核销', sub: '审核与入馆', badgeKey: 'pendingAppointments' },
-      { id: 'slots', to: '/admin/slots', label: '排班与时段', sub: '容量与开放' },
+      { id: 'appointments', to: '/admin/appointments', label: '预约与核销', sub: '审核与入馆', roles: ['ADMIN', 'RECEPTIONIST'], badgeKey: 'pendingAppointments' },
+      { id: 'slots', to: '/admin/slots', label: '排班与时段', sub: '容量与开放', roles: ['ADMIN', 'RECEPTIONIST'] },
     ],
   },
   {
     key: 'commerce',
     label: '文创与交易',
     items: [
-      { id: 'products', to: '/admin/products', label: '文创商品', sub: '库存与上下架', badgeKey: 'lowStockProducts' },
-      { id: 'orders', to: '/admin/orders', label: '商城订单', sub: '支付与履约', badgeKey: 'paidOrders' },
+      { id: 'products', to: '/admin/products', label: '文创商品', sub: '库存与上下架', roles: ['ADMIN', 'STORE_MANAGER'], badgeKey: 'lowStockProducts' },
+      { id: 'orders', to: '/admin/orders', label: '商城订单', sub: '支付与履约', roles: ['ADMIN', 'STORE_MANAGER'], badgeKey: 'paidOrders' },
     ],
   },
   {
     key: 'governance',
     label: '系统与治理',
     items: [
-      { id: 'users', to: '/admin/users', label: '观众账号', sub: '状态与重置' },
-      { id: 'guide', to: '/admin/guide', label: '洛笙 AI 治理', sub: '配额与模式' },
-      { id: 'logs', to: '/admin/logs', label: '审计日志', sub: '关键操作记录' },
+      { id: 'users', to: '/admin/users', label: '账号与权限', sub: '员工与观众', roles: ['ADMIN'] },
+      { id: 'guide', to: '/admin/guide', label: '洛笙 AI 治理', sub: '配额与模式', roles: ['ADMIN'] },
+      { id: 'logs', to: '/admin/logs', label: '审计日志', sub: '关键操作记录', roles: ['ADMIN'] },
     ],
   },
 ]
+
+const visibleNavGroups = computed(() => (
+  navGroups
+    .map(group => ({ ...group, items: group.items.filter(item => hasAdminAccess(auth, item.roles)) }))
+    .filter(group => group.items.length > 0)
+))
 
 const effectiveSection = computed<AdminSection>(() => {
   if (props.section === 'content') return 'artifacts'
@@ -231,7 +241,7 @@ onBeforeUnmount(() => {
       </button>
 
       <nav class="admin-sidebar__nav">
-        <div v-for="group in navGroups" :key="group.key" class="admin-nav-group">
+        <div v-for="group in visibleNavGroups" :key="group.key" class="admin-nav-group">
           <span v-show="!collapsed" class="admin-nav-group__label">{{ group.label }}</span>
           <div class="admin-nav-group__list">
             <RouterLink

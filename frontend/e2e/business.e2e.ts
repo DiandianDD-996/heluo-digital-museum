@@ -133,6 +133,7 @@ test('预约登录续填、管理员确认、个人中心状态一致', async ({
   const adminToken = await tokenFor(request, qualityEnvironment.admin)
   const slot = await bookableSlot(request, adminToken)
   await page.goto('/appointment')
+  await page.getByTestId('calendar-month-select').selectOption(slot.visitDate.slice(0, 7))
   await page.getByTitle(`选择日期: ${slot.visitDate}`, { exact: true }).click()
   await page.getByRole('button', { name: new RegExp(`^${slot.startTime.slice(0, 5)}.*${slot.endTime.slice(0, 5)}`) }).click()
   await page.getByLabel('联系人姓名', { exact: true }).fill(visitor.nickname)
@@ -245,6 +246,7 @@ test('预约落库但响应丢失时锁定原摘要，重试只恢复同一条�
   const adminToken = await tokenFor(request, qualityEnvironment.admin)
   const slot = await bookableSlot(request, adminToken)
   await login(page, visitor, '/appointment')
+  await page.getByTestId('calendar-month-select').selectOption(slot.visitDate.slice(0, 7))
   await page.getByTitle(`选择日期: ${slot.visitDate}`, { exact: true }).click()
   await page.getByRole('button', { name: new RegExp(`^${slot.startTime.slice(0, 5)}.*${slot.endTime.slice(0, 5)}`) }).click()
   await page.getByRole('spinbutton', { name: '同行人数', exact: true }).fill('2')
@@ -404,6 +406,9 @@ test.describe('移动购物袋', () => {
       await session.detach()
     }
 
+    // Chromium mobile touch emulation suppresses tap click synthesis for ~400ms
+    // right after a raw CDP swipe on a `touch-action: none` drag handle.
+    await page.waitForTimeout(500)
     await bagTrigger.tap()
     await expect(quantity).toHaveText('1')
     await bag.getByRole('button', { name: '关闭面板', exact: true }).tap()

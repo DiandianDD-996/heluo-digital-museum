@@ -128,4 +128,19 @@ class StaticResourceCacheConfigurationTests {
         mvc.perform(get("/assets/missing.js"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void pocketbayProfileAppliesCspAndSecurityHeadersAcrossHtmlStaticAndApiRoutes() throws Exception {
+        for (String path : new String[] { "/index.html", "/assets/app-abcdefgh.js", "/api/v1/health" }) {
+            var response = mvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse();
+            assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(response.getHeader("Referrer-Policy")).isEqualTo("strict-origin-when-cross-origin");
+            assertThat(response.getHeader("Permissions-Policy")).isEqualTo("camera=(), microphone=(), geolocation=()");
+            assertThat(response.getHeader("X-Frame-Options")).isNull();
+            assertThat(response.getHeader("Content-Security-Policy"))
+                    .contains("https://*.pocketbay.app")
+                    .contains("'wasm-unsafe-eval'")
+                    .contains("worker-src 'self' blob:");
+        }
+    }
 }

@@ -109,3 +109,11 @@ MUSEUM_GUIDE_APPROVED_DIGEST_PATH=/app/content/luosheng/ding.zh-CN.sha256
 ```
 
 根 Dockerfile 默认前端构建参数为 `VITE_GUIDE_ENABLED=false`。此时 `pocketbay` profile 可通过服务端 HTML meta 启用浏览器入口；开启入口不会自动加载签核证据。实际验证应同时检查首页和器物详情的按钮，以及匿名 `GET /api/v1/guide/exhibits/heluo-bronze-ding-3d?locale=zh-CN` 和 `locale=en-US` 均返回 `data.available=true` 与预期卡数。未获准启用时保持运行开关关闭，并使用默认构建。默认构建与 `VITE_GUIDE_ENABLED=true` 构建有不同静态指纹，不混用验收结论；远端构建参数、配置注入和正式入口另需验证。见[移动审查方案 §8.42](../docs/plans/2026-11-25-production-mobile-audit-and-remediation.md#842-发布准备缺省构建参数与洛笙运行时开关)。
+
+## 独立域名自动 TLS 与可观测性（Track 5.1）
+
+- **独立 HTTPS 入口**：提供了 [Caddyfile.example](Caddyfile.example) 作为独立域名自动 ACME HTTPS 模板。部署到独立域名时，在 `deploy/.env` 中设置 `MUSEUM_WEB_PORT=127.0.0.1:8088` 与 `MUSEUM_PUBLIC_BASE_URL=https://<你的域名>`，同时在独立容器网络场景把 Caddy 出站地址加入 `MUSEUM_TRUSTED_PROXY_CIDRS`。
+- **健康检查、重启策略与资源配额**：`compose.yaml` 为 `mysql`、`backend`、`frontend`（含静态 `/healthz`）与 `mailpit` 配置了 `restart: unless-stopped`、`healthcheck` 与 CPU/内存限额，统一注入 `TZ=Asia/Shanghai`、`MUSEUM_ANALYTICS_VISITOR_SALT`，并将后端上传目录固定为 `/var/uploads`（与命名卷 `museum-uploads:/var/uploads` 及容器内 `museum` 用户权限保持一致）。
+- **Prometheus 指标与 OpenAPI 开关**：
+  - 指标端点 `/actuator/prometheus` 默认仅允许容器内网无代理直连抓取（或持 `ADMIN` 会话访问），公网 Nginx 与 Caddy 均对 `/actuator/` 返回 `403`；
+  - `springdoc` OpenAPI（`/v3/api-docs`、`/swagger-ui.html`）通过 `MUSEUM_OPENAPI_ENABLED` 默认严格关闭（`false`），仅在本地开发/联调时显式开启。

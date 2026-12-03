@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Delete, Lock, Minus, Plus } from '@element-plus/icons-vue'
 import { RouterLink } from 'vue-router'
+import MuseumIcon from './MuseumIcon.vue'
 import FluidButton from './FluidButton.vue'
 import InlineStatus from './InlineStatus.vue'
 import { localizeProductName, productArchiveCode } from '../lib/contentLocale'
@@ -259,11 +259,11 @@ function updateEmail(event: Event) {
             <strong class="cart-item__price font-mono">¥ {{ item.price }}</strong>
             <div class="quantity" role="group" :aria-label="`${cartName(item)} ${copy.quantity}`">
               <button type="button" :disabled="item.quantity <= 1 || controlsLocked" :aria-label="copy.decrease" @click="emit('change', item, item.quantity - 1)">
-                <Minus aria-hidden="true" />
+                <MuseumIcon name="minus" />
               </button>
               <span aria-live="polite">{{ item.quantity }}</span>
               <button type="button" :disabled="item.quantity >= Math.min(10, item.availableStock) || controlsLocked" :aria-label="copy.increase" @click="emit('change', item, item.quantity + 1)">
-                <Plus aria-hidden="true" />
+                <MuseumIcon name="plus" />
               </button>
             </div>
           </div>
@@ -275,7 +275,7 @@ function updateEmail(event: Event) {
             :title="copy.removeTitle"
             @click="emit('remove', item)"
           >
-            <Delete aria-hidden="true" />
+            <MuseumIcon name="delete" />
           </button>
         </article>
       </TransitionGroup>
@@ -314,7 +314,7 @@ function updateEmail(event: Event) {
         >
           {{ checkoutState === 'loading' ? copy.paying : copy.pay }}
         </FluidButton>
-        <p class="cart-payment-note"><Lock aria-hidden="true" /><span>{{ copy.paymentNote }}</span></p>
+        <p class="cart-payment-note"><MuseumIcon name="lock" /><span>{{ copy.paymentNote }}</span></p>
       </form>
     </template>
   </div>

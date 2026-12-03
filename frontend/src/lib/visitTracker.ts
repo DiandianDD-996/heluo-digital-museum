@@ -55,11 +55,9 @@ export function trackPageView(route: TrackableRoute): void {
   lastTrackedAt = now
 
   const slug = typeof route.params?.slug === 'string' ? route.params.slug : ''
-  const rawTitle = typeof document !== 'undefined' ? document.title.split('|')[0]?.trim() ?? '' : ''
   const payload = JSON.stringify({
     routeType,
     targetSlug: slug,
-    targetTitle: rawTitle.slice(0, 200),
     visitorId: resolveVisitorId(),
   })
 

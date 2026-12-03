@@ -2,15 +2,25 @@ services:
   mailpit:
     image: axllent/mailpit:v1.27.7
     profiles: ["dev-mail"]
+    restart: unless-stopped
     environment:
+      TZ: Asia/Shanghai
       MP_MAX_MESSAGES: 500
     ports:
       - "127.0.0.1:${MUSEUM_MAIL_WEB_PORT:-8025}:8025"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
     networks: [museum-network]
 
   mysql:
     image: mysql:8.4
+    restart: unless-stopped
+    command: ["--default-time-zone=+08:00"]
     environment:
+      TZ: Asia/Shanghai
       MYSQL_DATABASE: ${MYSQL_DATABASE:-museum}
       MYSQL_USER: ${MYSQL_USER:-museum_app}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in deploy/.env}
@@ -22,12 +32,20 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
     networks: [museum-network]
 
   backend:
     build:
       context: ../backend
+    restart: unless-stopped
     environment:
+      TZ: Asia/Shanghai
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0}
       MUSEUM_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-museum}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
       MUSEUM_DB_USERNAME: ${MYSQL_USER:-museum_app}
       MUSEUM_DB_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in deploy/.env}
@@ -46,6 +64,8 @@ services:
       MUSEUM_PUBLIC_BASE_URL: ${MUSEUM_PUBLIC_BASE_URL:-http://localhost:${MUSEUM_WEB_PORT:-8088}}
       MUSEUM_SPA_INDEX_URL: http://frontend/index.html
       MUSEUM_TRUSTED_PROXY_CIDRS: "${MUSEUM_TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,${MUSEUM_NGINX_IP:-172.30.88.10}/32}"
+      MUSEUM_ANALYTICS_VISITOR_SALT: ${MUSEUM_ANALYTICS_VISITOR_SALT:-heluo-museum-analytics-v1}
+      MUSEUM_OPENAPI_ENABLED: ${MUSEUM_OPENAPI_ENABLED:-false}
       MUSEUM_GUIDE_ENABLED: ${MUSEUM_GUIDE_ENABLED:-false}
       MUSEUM_GUIDE_MODEL_ENABLED: ${MUSEUM_GUIDE_MODEL_ENABLED:-true}
       MUSEUM_GUIDE_MODEL_ENDPOINT: ${MUSEUM_GUIDE_MODEL_ENDPOINT:-https://api.deepseek.com/chat/completions}
@@ -58,8 +78,21 @@ services:
       MUSEUM_GUIDE_MAX_CONCURRENT_GENERATIONS: ${MUSEUM_GUIDE_MAX_CONCURRENT_GENERATIONS:-4}
       MUSEUM_GUIDE_RATE_LIMIT_PER_MINUTE: ${MUSEUM_GUIDE_RATE_LIMIT_PER_MINUTE:-12}
       MUSEUM_GUIDE_PAUSE_PATH: ${MUSEUM_GUIDE_PAUSE_PATH:-}
+      MUSEUM_UPLOAD_DIR: /var/uploads
     volumes:
       - ../content/luosheng:/run/luosheng:ro
+      - museum-uploads:/var/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1024M
     depends_on:
       mysql:
         condition: service_healthy
@@ -70,7 +103,23 @@ services:
       context: ../frontend
       args:
         VITE_GUIDE_ENABLED: ${VITE_GUIDE_ENABLED:-false}
-    depends_on: [backend]
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
     ports:
       - "${MUSEUM_WEB_PORT:-8088}:80"
     networks:
@@ -85,3 +134,4 @@ networks:
 
 volumes:
   mysql-data:
+  museum-uploads:

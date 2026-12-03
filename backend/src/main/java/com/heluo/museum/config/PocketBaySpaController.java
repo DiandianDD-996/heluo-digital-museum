@@ -39,10 +39,10 @@ public class PocketBaySpaController {
         String method = request.getMethod();
         String path = request.getRequestURI().substring(request.getContextPath().length());
         return ("GET".equals(method) || "HEAD".equals(method))
-                && path.matches("^/(?!api(?:/|$)|actuator(?:/|$)|assets(?:/|$)|media(?:/|$))[^.]+$");
+                && path.matches("^/(?!api(?:/|$)|actuator(?:/|$)|assets(?:/|$)|media(?:/|$)|uploads(?:/|$)|v3(?:/|$)|swagger-ui(?:/|$))[^.]+$");
     }
 
-    @GetMapping("/{section:^(?!api$|actuator$|assets$|media$)[^.]+}/**")
+    @GetMapping("/{section:^(?!api$|actuator$|assets$|media$|uploads$|v3$|swagger-ui$)[^.]+}/**")
     public Object unknownPage(HttpServletResponse response) {
         if (guideEnabled && guideIndexHtml != null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)

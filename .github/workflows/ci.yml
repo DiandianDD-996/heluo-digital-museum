@@ -59,7 +59,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      MUSEUM_DB_URL: jdbc:mysql://127.0.0.1:3306/museum_quality?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+      MUSEUM_DB_URL: jdbc:mysql://127.0.0.1:3306/museum_quality?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
       MUSEUM_DB_USERNAME: museum_quality
       MUSEUM_DB_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-ci
     steps:

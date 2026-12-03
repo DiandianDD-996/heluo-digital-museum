@@ -2,6 +2,7 @@ package com.heluo.museum.admin;
 
 import com.heluo.museum.common.api.ApiResponse;
 import com.heluo.museum.common.error.ContentPage;
+import com.heluo.museum.common.web.CsvExportSupport;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -56,14 +57,14 @@ public class AdminOperationLogController {
             params.add(Timestamp.from(dateTo.plusDays(1).atStartOfDay(SHANGHAI_ZONE).toInstant()));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String escaped = escapeLike(keyword.trim().toLowerCase(Locale.ROOT));
+            String escaped = CsvExportSupport.escapeLike(keyword.trim().toLowerCase(Locale.ROOT));
             String pattern = "%" + escaped + "%";
-            where.append(" and (lower(coalesce(u.username,'系统')) like ? escape '\\'"
-                    + " or lower(coalesce(u.nickname,'')) like ? escape '\\'"
-                    + " or lower(l.module) like ? escape '\\'"
-                    + " or lower(l.action) like ? escape '\\'"
-                    + " or lower(l.target_type) like ? escape '\\'"
-                    + " or lower(coalesce(l.target_id,'')) like ? escape '\\')");
+            where.append(" and (lower(coalesce(u.username,'系统')) like ? escape '!'"
+                    + " or lower(coalesce(u.nickname,'')) like ? escape '!'"
+                    + " or lower(l.module) like ? escape '!'"
+                    + " or lower(l.action) like ? escape '!'"
+                    + " or lower(l.target_type) like ? escape '!'"
+                    + " or lower(coalesce(l.target_id,'')) like ? escape '!')");
             for (int i = 0; i < 6; i++) {
                 params.add(pattern);
             }
@@ -90,10 +91,6 @@ public class AdminOperationLogController {
                         rs.getTimestamp("created_at").toInstant().toString()),
                 args.toArray());
         return ApiResponse.ok(ContentPage.of(items, page, size, total), "admin-operation-logs");
-    }
-
-    private static String escapeLike(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     public record OperationLogView(long id, Long actorUserId, String actorUsername, String module, String action,

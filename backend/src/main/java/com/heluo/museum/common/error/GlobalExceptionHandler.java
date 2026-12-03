@@ -7,9 +7,10 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -24,11 +25,20 @@ public class GlobalExceptionHandler {
   }
   @ExceptionHandler({IllegalArgumentException.class,ConstraintViolationException.class})
   ResponseEntity<ApiError> badRequest(Exception e,HttpServletRequest request) { return response(HttpStatus.UNPROCESSABLE_ENTITY,"VALIDATION_ERROR",e.getMessage(),List.of(),request); }
-  @ExceptionHandler({org.springframework.dao.IncorrectResultSizeDataAccessException.class, com.heluo.museum.auth.AuthController.InvalidCredentialsException.class})
+  @ExceptionHandler(com.heluo.museum.auth.AuthController.InvalidCredentialsException.class)
   ResponseEntity<ApiError> credentials(HttpServletRequest request) { return response(HttpStatus.UNAUTHORIZED,"INVALID_CREDENTIALS","用户名或密码错误",List.of(),request); }
+  @ExceptionHandler(RateLimitExceededException.class)
+  ResponseEntity<ApiError> rateLimited(RateLimitExceededException e, HttpServletRequest request) {
+    return response(HttpStatus.TOO_MANY_REQUESTS, e.code(), e.getMessage(), List.of(), request);
+  }
   @ExceptionHandler({ResourceNotFoundException.class, EmptyResultDataAccessException.class})
   ResponseEntity<ApiError> notFound(Exception e, HttpServletRequest request) {
     return response(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "资源不存在或暂不可见", List.of(), request);
+  }
+  @ExceptionHandler(IncorrectResultSizeDataAccessException.class)
+  ResponseEntity<ApiError> unexpectedResultSize(IncorrectResultSizeDataAccessException e, HttpServletRequest request) {
+    log.error("Unexpected database result size: expected={}, actual={}", e.getExpectedSize(), e.getActualSize());
+    return response(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "服务暂时无法完成请求，请稍后重试", List.of(), request);
   }
   @ExceptionHandler(ConflictException.class)
   ResponseEntity<ApiError> conflict(ConflictException e, HttpServletRequest request) {
@@ -56,4 +66,3 @@ public class GlobalExceptionHandler {
   }
   private ResponseEntity<ApiError> response(HttpStatus status,String code,String message,List<ApiError.FieldError> errors,HttpServletRequest request){return ResponseEntity.status(status).contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(new ApiError(code,message,errors,RequestCorrelationFilter.currentId()));}
 }
-

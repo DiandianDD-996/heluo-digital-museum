@@ -22,10 +22,7 @@
     "qa:load": "node scripts/load-audit.mjs"
   },
   "dependencies": {
-    "@element-plus/icons-vue": "^2.3.2",
-    "element-plus": "^2.14.3",
     "gsap": "^3.15.0",
-    "motion-v": "^2.3.0",
     "pinia": "^4.0.2",
     "three": "^0.185.1",
     "vue": "^3.5.40",

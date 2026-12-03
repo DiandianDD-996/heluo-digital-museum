@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Hide, View } from '@element-plus/icons-vue'
+import MuseumIcon from '../components/MuseumIcon.vue'
 import { apiRequest } from '../lib/api'
 import { safeReturnTo, useAuthStore } from '../stores/auth'
 import { useLocale } from '../stores/locale'
@@ -163,7 +163,7 @@ async function submit() {
   try {
     if (mode.value === 'login') {
       await auth.login(username.value, password.value)
-      await router.push(safeReturnTo(route.query.returnTo, auth.isAdmin ? '/admin' : '/profile'))
+      await router.push(safeReturnTo(route.query.returnTo, (auth.isStaff || auth.isAdmin) ? '/admin' : '/profile'))
     } else if (mode.value === 'register') {
       await auth.register({
         username: username.value,
@@ -351,8 +351,8 @@ async function submit() {
                   :title="locale === 'en-US' ? (passwordVisible ? 'Hide password' : 'Show password') : (passwordVisible ? '隐藏密码' : '显示密码')"
                   @click="passwordVisible = !passwordVisible"
                 >
-                  <Hide v-if="passwordVisible" aria-hidden="true" />
-                  <View v-else aria-hidden="true" />
+                  <MuseumIcon v-if="passwordVisible" name="hide" />
+                  <MuseumIcon v-else name="view" />
                 </button>
               </span>
             </label>

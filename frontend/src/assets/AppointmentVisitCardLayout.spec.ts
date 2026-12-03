@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const appointment = readFileSync(resolve(process.cwd(), 'src/views/AppointmentView.vue'), 'utf8')
+const appointment = [
+  readFileSync(resolve(process.cwd(), 'src/views/AppointmentView.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/appointment/AppointmentVenueInfo.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/styles/routes/appointment.css'), 'utf8'),
+].join('\n')
 
 describe('desktop appointment electronic museum pass layout (Heluo Editorial 2.0)', () => {
   it('renders a perforated electronic museum pass with live selection values', () => {

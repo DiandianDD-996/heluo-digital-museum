@@ -1,475 +1,105 @@
 <script setup lang="ts">
 import '../styles/07-admin.css'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { ref, toRef } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ElOption, ElSelect } from 'element-plus'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/option/style/css'
-import { apiGet, apiRequest, type ContentPage } from '../lib/api'
 import { useAuthStore } from '../stores/auth'
 import AdminShell from '../components/AdminShell.vue'
+import AdminSelect from '../components/AdminSelect.vue'
 import FluidButton from '../components/FluidButton.vue'
 import InlineStatus from '../components/InlineStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import AdminTabs from '../components/AdminTabs.vue'
 import AdminActionButton from '../components/AdminActionButton.vue'
 import AdminConfirmDialog from '../components/AdminConfirmDialog.vue'
-import { useUnsavedChanges } from '../composables/useUnsavedChanges'
-
-type Tab = 'users' | 'slots' | 'appointments' | 'products' | 'orders' | 'exhibits' | 'logs'
-type GuideRuntimeMode = 'NORMAL' | 'DETERMINISTIC' | 'PAUSED'
+import {
+  LEGACY_OPERATION_TABS as operationTabs,
+  type LegacyAdminTab as Tab,
+  useAdminOperationsLegacy,
+} from '../composables/useAdminOperationsLegacy'
 
 const props = defineProps<{ lockedTab?: Tab }>()
-interface User { id: number; username: string; nickname: string; email: string; status: string; roles: string[] }
-interface Appointment { id: number; appointmentNo?: string; verificationCode?: string; status: string; contactName: string; contactPhone: string; visitDate: string; startTime: string; endTime: string; visitorCount: number }
-interface Product { id: number; name: string; sku: string; slug: string; summary: string; description: string; price: string; stockQuantity: number; lockedStock: number; coverImageUrl: string; status: string; deleted: boolean }
-interface Order { id: number; orderNo: string; status: string; payableAmount: string; notificationEmail: string; createdAt: string }
-interface Exhibit { id: number; title: string; slug: string; artifactTitle: string; status: string; deleted: boolean; artifactPublished: boolean; displayNo: string; sourceCredit: string; sourceUrl: string; licenseLabel: string; collectionLocation: string }
-interface Slot { id: number; visitDate: string; startTime: string; endTime: string; capacity: number; reservedPeople: number; status: string }
-interface Artifact { id: number; title: string; status: string; deleted: boolean }
-interface OperationLog { id: number; actorUsername: string; module: string; action: string; targetType: string; targetId: string; createdAt: string }
-interface DashboardSummary {
-  userCount: number
-  appointmentCount: number
-  orderCount: number
-  salesAmount: string
-  pendingAppointmentCount?: number
-  checkedInTodayCount?: number
-  lowStockProducts?: Array<{ id: number; sku: string; slug: string; name: string; stockQuantity: number; availableStock: number }>
-  upcoming7dSlots?: Array<{ visitDate: string; capacity: number; reservedPeople: number }>
-  orderStatusCounts?: Record<string, number>
-}
-interface GuideOverview {
-  enabled: boolean
-  modelEnabled: boolean
-  usedToday: number
-  dailyLimit: number
-  inFlight: number
-  degradationCount: number
-  redlineBlockCount: number
-  runtimeMode: GuideRuntimeMode
-  paused: boolean
-  filePaused: boolean
-}
-
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const tab = ref<Tab>(props.lockedTab ?? 'users')
-const isStandalone = computed(() => Boolean(props.lockedTab))
-const standaloneMeta: Record<Tab, { title: string; description: string }> = {
-  users: { title: '观众账号', description: '查询观众注册账号、调整状态或发送密码重置邮件。' },
-  slots: { title: '排班与时段', description: '管理未来开放日期、入馆时段场次与承载容量。' },
-  appointments: { title: '预约与核销', description: '审核观众预约、处理取消，并在现场凭 10 位核验码完成入馆核销。' },
-  products: { title: '文创商品', description: '维护文创库存、定价、上下架状态与商品档案。' },
-  orders: { title: '商城订单', description: '核对商城交易状态、通知邮箱，并完成已支付订单履约。' },
-  exhibits: { title: '3D 数字展项', description: '管理 3D 模型与 WebGL 光学展项的关联文物、溯源及公开状态。' },
-  logs: { title: '审计日志', description: '追溯管理员在内容、预约、商城与 AI 治理模块的关键操作轨迹。' },
-}
-const shellTitle = computed(() => isStandalone.value ? standaloneMeta[tab.value].title : '运营管理')
-const shellDescription = computed(() => isStandalone.value ? standaloneMeta[tab.value].description : '管理用户、预约、商品、订单、数字展项与操作记录。')
-const operationTabs = [
-  { value: 'users', label: '用户' },
-  { value: 'slots', label: '预约时段' },
-  { value: 'appointments', label: '预约' },
-  { value: 'products', label: '商品' },
-  { value: 'orders', label: '订单' },
-  { value: 'exhibits', label: '3D 展项' },
-  { value: 'logs', label: '操作日志' },
-]
-const listState = reactive(Object.fromEntries(operationTabs.map(item => [item.value,
-  { page: 1, totalPages: 1, total: 0, keyword: '', status: '', loading: false, error: '', sequence: 0 },
-])) as Record<Tab, { page: number; totalPages: number; total: number; keyword: string; status: string; loading: boolean; error: string; sequence: number }>)
-const loading = computed(() => listState[tab.value].loading)
-const error = ref('')
-const message = ref('')
-const page = computed({ get: () => listState[tab.value].page, set: value => { listState[tab.value].page = value } })
-const totalPages = computed(() => listState[tab.value].totalPages)
-const keyword = computed({ get: () => listState[tab.value].keyword, set: value => { listState[tab.value].keyword = value } })
-const statusFilter = computed({ get: () => listState[tab.value].status, set: value => { listState[tab.value].status = value } })
-const drawerMode = ref<'closed' | 'create' | 'edit-product'>('closed')
-const editingProductId = ref<number | null>(null)
-const editingProduct = ref<Product | null>(null)
-const editProductBaseline = ref('')
 const createFormElement = ref<HTMLFormElement | null>(null)
 const editFormElement = ref<HTMLFormElement | HTMLFormElement[] | null>(null)
-const pendingActions = ref<string[]>([])
-const confirmationPending = ref(false)
-const confirmation = ref<{ title: string; message: string; confirmLabel: string; run: () => void | Promise<void> } | null>(null)
-const summary = ref<DashboardSummary | null>(null)
-const guideOverview = ref<GuideOverview | null>(null)
-const checkInCodes = reactive<Record<number, string>>({})
-const users = ref<User[]>([])
-const slots = ref<Slot[]>([])
-const appointments = ref<Appointment[]>([])
-const products = ref<Product[]>([])
-const orders = ref<Order[]>([])
-const exhibits = ref<Exhibit[]>([])
-const artifacts = ref<Artifact[]>([])
-const logs = ref<OperationLog[]>([])
-const userForm = reactive({ username: '', password: '', nickname: '', email: '', phone: '' })
-const slotForm = reactive({ visitDate: '', startTime: '09:00', endTime: '11:00', capacity: 30, status: 'OPEN' })
-const createProductForm = reactive({ sku: '', name: '', slug: '', summary: '', description: '', price: '', stockQuantity: 0, coverImageUrl: '' })
-const editProductForm = reactive({ sku: '', name: '', slug: '', summary: '', description: '', price: '', stockQuantity: 0, coverImageUrl: '' })
-const exhibitForm = reactive({ artifactId: undefined as number | undefined, title: '', slug: '', summary: '', description: '', modelUrl: '', modelSourceRef: '', modelFormat: 'GLB', modelSizeBytes: 1, mobileModelUrl: '', mobileModelSizeBytes: null as number | null, coverImageUrl: '', coverAssetRef: '', displayNo: '', sourceCredit: '', sourceUrl: '', licenseLabel: '', collectionLocation: '' })
 
-const canCreateOnTab = computed(() => ['users', 'slots', 'products', 'exhibits'].includes(tab.value))
-const createCtaLabel = computed(() => ({
-  users: '+ 新建用户',
-  slots: '+ 新建时段',
-  products: '+ 新建商品',
-  exhibits: '+ 新建 3D 展项',
-} as Partial<Record<Tab, string>>)[tab.value] ?? '')
-const drawerTitle = computed(() => {
-  if (drawerMode.value === 'edit-product') return `编辑商品 · ${editingProduct.value?.name ?? ''}`
-  return ({
-    users: '创建普通用户',
-    slots: '创建预约时段',
-    products: '创建商品草稿',
-    exhibits: '创建 3D 展项草稿',
-  } as Partial<Record<Tab, string>>)[tab.value] ?? '新建记录'
-})
-const drawerKicker = computed(() => {
-  if (drawerMode.value === 'edit-product') return 'EDIT STORE ITEM'
-  return ({
-    users: 'CREATE USER',
-    slots: 'VISIT SLOT',
-    products: 'STORE ITEM',
-    exhibits: 'DIGITAL EXHIBIT',
-  } as Partial<Record<Tab, string>>)[tab.value] ?? 'OPERATIONS'
-})
-
-const activeItems = computed(() => ({
-  users: users.value,
-  slots: filteredSlots.value,
-  appointments: filteredAppointments.value,
-  products: filteredProducts.value,
-  orders: filteredOrders.value,
-  exhibits: filteredExhibits.value,
-  logs: filteredLogs.value,
-})[tab.value])
-const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())
-function matchesQuery(...fields: Array<string | number | null | undefined>) {
-  if (!normalizedKeyword.value) return true
-  return fields.some(field => String(field ?? '').toLowerCase().includes(normalizedKeyword.value))
-}
-const filteredSlots = computed(() => slots.value.filter(item => matchesQuery(item.visitDate, item.startTime, item.endTime, item.status)))
-const filteredAppointments = computed(() => appointments.value.filter(item => matchesQuery(item.contactName, item.contactPhone, item.visitDate, item.status, item.appointmentNo, item.verificationCode)))
-const filteredProducts = computed(() => products.value.filter(item => matchesQuery(item.name, item.sku, item.slug, item.summary)))
-const filteredOrders = computed(() => orders.value.filter(item => matchesQuery(item.orderNo, item.notificationEmail, item.payableAmount, item.status)))
-const filteredExhibits = computed(() => exhibits.value.filter(item => matchesQuery(item.title, item.slug, item.artifactTitle, item.displayNo)))
-const filteredLogs = computed(() => logs.value.filter(item => matchesQuery(item.actorUsername, item.module, item.action, item.targetType, item.targetId)))
-const searchPlaceholder = computed(() => ({
-  users: '搜索用户名、昵称或邮箱',
-  slots: '筛选日期或时段',
-  appointments: '筛选预约人、手机号或日期',
-  products: '筛选商品名称、SKU 或标识',
-  orders: '筛选订单号或通知邮箱',
-  exhibits: '筛选展项名称或关联文物',
-  logs: '筛选操作人、模块或动作',
-})[tab.value])
-const pendingAppointmentCount = computed(() => appointments.value.filter(item => item.status === 'PENDING').length)
-const lowStockProductCount = computed(() => products.value.filter(item => item.stockQuantity - item.lockedStock < 20).length)
-const paidOrderCount = computed(() => orders.value.filter(item => item.status === 'PAID').length)
-function signalWidth(count: number, total: number) {
-  if (count <= 0) return '0%'
-  return `${Math.max(12, Math.min(100, Math.round((count / Math.max(1, total)) * 100)))}%`
-}
-const defaults = { users: { ...userForm }, slots: { ...slotForm }, products: { ...createProductForm }, exhibits: { ...exhibitForm } }
-const activeDraft = computed(() => ({
-  create: ({ users: userForm, slots: slotForm, products: createProductForm, exhibits: exhibitForm } as Partial<Record<Tab, unknown>>)[tab.value] ?? null,
-  edit: tab.value === 'products' && editingProductId.value !== null ? editProductForm : null,
-}))
-const unsaved = useUnsavedChanges({
-  value: () => activeDraft.value,
-  dirty: () => {
-    const initial = (defaults as Partial<Record<Tab, unknown>>)[tab.value] ?? null
-    return JSON.stringify(activeDraft.value.create) !== JSON.stringify(initial)
-      || (tab.value === 'products' && editingProductId.value !== null && JSON.stringify(editProductForm) !== editProductBaseline.value)
-  },
-  save: saveActiveDraft,
-  discard: resetActiveDraft,
-  blocked: () => pendingActions.value.length > 0,
-})
-let loadSequence = 0
-let loadController: AbortController | undefined
-
-function queryString(target: Tab) {
-  const state = listState[target]
-  const query = new URLSearchParams({ page: String(state.page), size: '20' })
-  if (target === 'users' && state.keyword.trim()) query.set('keyword', state.keyword.trim())
-  if (['appointments', 'products', 'orders'].includes(target) && state.status) query.set('status', state.status)
-  if (target === 'products') query.set('deleted', 'all')
-  if (target === 'exhibits') query.set('deleted', 'false')
-  return query.toString()
-}
-
-async function load() {
-  const target = tab.value
-  const query = queryString(target)
-  const state = listState[target]
-  const sequence = ++loadSequence
-  state.sequence = sequence
-  state.loading = true
-  state.error = ''
-  loadController?.abort()
-  const controller = new AbortController()
-  loadController = controller
-  try {
-    await auth.initialize()
-    if (sequence !== loadSequence) return
-    if (!auth.isAdmin) { await router.replace('/login'); return }
-    const token = auth.token
-    const options = { signal: controller.signal }
-    const endpoint = target === 'slots' ? 'appointment-slots' : target === 'logs' ? 'operation-logs' : target
-    const [data, overview, artifactData, guideData] = await Promise.all([
-      apiGet<ContentPage<User | Slot | Appointment | Product | Order | Exhibit | OperationLog>>(`/admin/${endpoint}?${query}`, token, options),
-      apiGet<DashboardSummary>('/admin/dashboard/summary', token, options),
-      target === 'exhibits' ? apiGet<ContentPage<Artifact>>('/admin/artifacts?page=1&size=100&deleted=false', token, options) : Promise.resolve(null),
-      apiGet<GuideOverview>('/admin/guide/overview', token, options).catch(() => null),
-    ])
-    if (sequence !== loadSequence) return
-    if (state.page > Math.max(1, data.totalPages)) { state.page = Math.max(1, data.totalPages); await load(); return }
-    if (target === 'users') users.value = data.items as User[]
-    else if (target === 'slots') slots.value = data.items as Slot[]
-    else if (target === 'appointments') {
-      const apptItems = data.items as Appointment[]
-      appointments.value = apptItems
-      for (const appt of apptItems) {
-        if (appt.verificationCode && !checkInCodes[appt.id]) {
-          checkInCodes[appt.id] = appt.verificationCode
-        }
-      }
-    } else if (target === 'products') products.value = data.items as Product[]
-    else if (target === 'orders') orders.value = data.items as Order[]
-    else if (target === 'exhibits') exhibits.value = data.items as Exhibit[]
-    else logs.value = data.items as OperationLog[]
-    if (artifactData) artifacts.value = artifactData.items
-    state.totalPages = Math.max(1, data.totalPages)
-    state.total = data.total
-    summary.value = overview
-    if (guideData && typeof guideData.runtimeMode === 'string') {
-      guideOverview.value = guideData
-    }
-  } catch (reason) {
-    if (sequence === loadSequence) state.error = reason instanceof Error ? reason.message : '后台运营数据加载失败。'
-  } finally { if (state.sequence === sequence) state.loading = false }
-}
-
-async function checkInAppointment(item: Appointment) {
-  const code = (checkInCodes[item.id] || item.verificationCode || '').trim()
-  if (!/^[0-9A-Fa-f]{10}$/.test(code)) {
-    error.value = '请输入 10 位十六进制入馆核验码。'
-    return
-  }
-  await action(`/admin/appointments/${item.id}/check-in`, 'POST', { verificationCode: code }, '入馆核销已完成。', true)
-}
-
-async function switchGuideMode(mode: GuideRuntimeMode) {
-  if (guideOverview.value?.runtimeMode === mode) return
-  const labels: Record<GuideRuntimeMode, string> = {
-    NORMAL: '洛笙已切换至智能模型模式。',
-    DETERMINISTIC: '洛笙已切换至馆藏确定性回答模式。',
-    PAUSED: '洛笙已暂停对外对话响应。',
-  }
-  await action('/admin/guide/runtime-mode', 'POST', { mode }, labels[mode], true)
-}
-
-async function invalidateGuideCache() {
-  await action('/admin/guide/cache/invalidate', 'POST', undefined, '洛笙馆藏知识缓存已刷新。', true)
-}
-function mutationKey(path: string, method: string) {
-  const resource = path.match(/^\/admin\/(users|appointments|products|orders|exhibits)\/(\d+)/)
-  return resource ? `${resource[1]}:${resource[2]}` : `${method}:${path}`
-}
-function requiresConfirmation(path: string, method: string, body?: unknown) {
-  const disableUser = method === 'PATCH' && /^\/admin\/users\/\d+\/status$/.test(path) && (body as { status?: string } | undefined)?.status === 'DISABLED'
-  return method === 'DELETE' || disableUser || /\/withdraw$|\/cancel$|\/complete$|\/off-shelf$/.test(path)
-}
-async function action(path: string, method: 'POST' | 'PATCH' | 'DELETE' = 'POST', body?: unknown, success = '操作已完成。', confirmed = false): Promise<boolean> {
-  const key = mutationKey(path, method)
-  if (pendingActions.value.includes(key)) return false
-  if (!confirmed && requiresConfirmation(path, method, body)) {
-    confirmation.value = { title: '确认这项后台操作？', message: describeAction(path, method), confirmLabel: '确认操作', run: () => action(path, method, body, success, true).then(() => undefined) }
-    return false
-  }
-  pendingActions.value = [...pendingActions.value, key]
-  error.value = ''
-  message.value = ''
-  try { await apiRequest(path, method, body, auth.token); message.value = success; await load(); return true }
-  catch (reason) { error.value = reason instanceof Error ? reason.message : '操作失败。'; return false }
-  finally { pendingActions.value = pendingActions.value.filter((item) => item !== key) }
-}
-function isPending(path: string, method: 'POST' | 'PATCH' | 'DELETE' = 'POST') { return pendingActions.value.includes(mutationKey(path, method)) }
-function openCreateDrawer() {
-  if (!canCreateOnTab.value) return
-  void unsaved.attempt(() => {
-    resetActiveDraft()
-    error.value = ''
-    drawerMode.value = 'create'
-  })
-}
-function closeDrawer() {
-  if (drawerMode.value === 'closed' || pendingActions.value.length > 0) return
-  void unsaved.attempt(() => {
-    resetActiveDraft()
-  })
-}
-function switchTab(next: Tab) {
-  if (next === tab.value) return
-  void unsaved.attempt(async () => {
-    resetActiveDraft()
-    tab.value = next
-    error.value = ''
-    message.value = ''
-    unsaved.markClean()
-    await load()
-  })
-}
-function refreshList() { page.value = 1; void load() }
-function clearFilters() { keyword.value = ''; statusFilter.value = ''; refreshList() }
-function goToPage(next: number) { if (loading.value || next < 1 || next > totalPages.value || next === page.value) return; void unsaved.attempt(async () => { page.value = next; await load() }) }
-async function createUser(): Promise<boolean> {
-  if (!validateCreateForm()) return false
-  if (!await action('/admin/users', 'POST', { ...userForm }, '普通用户账号已创建。')) return false
-  Object.assign(userForm, defaults.users)
-  drawerMode.value = 'closed'
-  unsaved.markClean()
-  return true
-}
-async function createSlot(): Promise<boolean> {
-  if (!validateCreateForm()) return false
-  if (!await action('/admin/appointment-slots', 'POST', { ...slotForm, capacity: Number(slotForm.capacity) }, '预约时段已创建。')) return false
-  Object.assign(slotForm, defaults.slots)
-  drawerMode.value = 'closed'
-  unsaved.markClean()
-  return true
-}
-async function createProduct(): Promise<boolean> {
-  if (!validateCreateForm()) return false
-  if (!await action('/admin/products', 'POST', { ...createProductForm, price: Number(createProductForm.price), stockQuantity: Number(createProductForm.stockQuantity) }, '商品草稿已创建。')) return false
-  Object.assign(createProductForm, defaults.products)
-  drawerMode.value = 'closed'
-  unsaved.markClean()
-  return true
-}
-function beginProductEdit(item: Product) {
-  void unsaved.attempt(() => {
-    editingProductId.value = item.id
-    editingProduct.value = item
-    error.value = ''
-    Object.assign(editProductForm, { sku: item.sku, name: item.name, slug: item.slug, summary: item.summary ?? '', description: item.description ?? '', price: item.price, stockQuantity: item.stockQuantity, coverImageUrl: item.coverImageUrl ?? '' })
-    editProductBaseline.value = JSON.stringify(editProductForm)
-    drawerMode.value = 'edit-product'
-    unsaved.markClean()
-  })
-}
-async function saveProduct(item: Product): Promise<boolean> {
-  const element = Array.isArray(editFormElement.value) ? editFormElement.value[0] : editFormElement.value
-  if (element && !element.reportValidity()) return false
-  if (!await action(`/admin/products/${item.id}`, 'PATCH', { ...editProductForm, price: Number(editProductForm.price), stockQuantity: Number(editProductForm.stockQuantity) }, '商品信息已更新。')) return false
-  editingProductId.value = null
-  editingProduct.value = null
-  drawerMode.value = 'closed'
-  unsaved.markClean()
-  return true
-}
-async function createExhibit(): Promise<boolean> {
-  if (!validateCreateForm()) return false
-  if (!artifacts.value.some(artifact => artifact.id === exhibitForm.artifactId && !artifact.deleted)) {
-    error.value = '请选择关联文物后再创建展项。'
-    createFormElement.value?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus()
-    return false
-  }
-  const mobileModelUrl = exhibitForm.mobileModelUrl.trim() || null
-  const mobileModelSizeBytes = exhibitForm.mobileModelSizeBytes ? Number(exhibitForm.mobileModelSizeBytes) : null
-  if (!await action('/admin/exhibits', 'POST', { ...exhibitForm, artifactId: Number(exhibitForm.artifactId), modelSizeBytes: Number(exhibitForm.modelSizeBytes), mobileModelUrl, mobileModelSizeBytes }, '3D 展项草稿已创建。')) return false
-  Object.assign(exhibitForm, defaults.exhibits)
-  drawerMode.value = 'closed'
-  unsaved.markClean()
-  return true
-}
-function cancelProductEdit() {
-  closeDrawer()
-}
-function validateCreateForm(): boolean {
-  if (createFormElement.value && !createFormElement.value.reportValidity()) {
-    error.value = '请补全必填项后保存。'
-    return false
-  }
-  return true
-}
-function resetActiveDraft() {
-  if (tab.value === 'users') Object.assign(userForm, defaults.users)
-  if (tab.value === 'slots') Object.assign(slotForm, defaults.slots)
-  if (tab.value === 'products') { Object.assign(createProductForm, defaults.products); editingProductId.value = null; editingProduct.value = null }
-  if (tab.value === 'exhibits') Object.assign(exhibitForm, defaults.exhibits)
-  drawerMode.value = 'closed'
-  unsaved.markClean()
-}
-async function saveActiveDraft(): Promise<boolean> {
-  if (tab.value === 'users') return createUser()
-  if (tab.value === 'slots') return createSlot()
-  if (tab.value === 'exhibits') return createExhibit()
-  if (tab.value === 'products') {
-    if (JSON.stringify(createProductForm) !== JSON.stringify(defaults.products) && !await createProduct()) return false
-    if (editingProduct.value && JSON.stringify(editProductForm) !== editProductBaseline.value && !await saveProduct(editingProduct.value)) return false
-  }
-  return true
-}
-function describeAction(path: string, method: string): string {
-  const match = path.match(/^\/admin\/(users|appointments|products|orders|exhibits)\/(\d+)/)
-  const id = Number(match?.[2])
-  const resource = match?.[1]
-  let name = `记录 #${id}`
-  if (resource === 'users') { const item = users.value.find(value => value.id === id); if (item) name = `${item.nickname}（@${item.username}）` }
-  if (resource === 'appointments') { const item = appointments.value.find(value => value.id === id); if (item) name = `${item.contactName} · ${item.visitDate} ${item.startTime}` }
-  if (resource === 'products') name = products.value.find(value => value.id === id)?.name ?? name
-  if (resource === 'orders') name = orders.value.find(value => value.id === id)?.orderNo ?? name
-  if (resource === 'exhibits') name = exhibits.value.find(value => value.id === id)?.title ?? name
-  const consequence = method === 'DELETE' ? '将进入回收站，前台不再展示'
-    : path.endsWith('/status') ? '将无法登录，现有会话也会失效'
-    : path.endsWith('/cancel') ? '的预约将取消，并释放已占用的名额'
-    : path.endsWith('/complete') ? '将标记为已完成，不能再从当前列表处理'
-    : '将从前台撤下，已保存的内容会保留'
-  return `${name}${consequence}。`
-}
-async function confirmAction() {
-  const current = confirmation.value
-  if (!current || confirmationPending.value) return
-  confirmationPending.value = true
-  try { await current.run(); confirmation.value = null }
-  finally { confirmationPending.value = false }
-}
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && drawerMode.value !== 'closed' && !confirmation.value && !unsaved.open.value) {
-    closeDrawer()
-  }
-}
-watch(() => props.lockedTab, (next) => {
-  if (!next || next === tab.value) return
-  resetActiveDraft()
-  tab.value = next
-  error.value = ''
-  message.value = ''
-  unsaved.markClean()
-  void load()
-})
-
-watch(() => route.query.date, (dateParam) => {
-  if (tab.value === 'slots' && typeof dateParam === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-    keyword.value = dateParam
-  }
-}, { immediate: true })
-
-onMounted(() => {
-  void load()
-  window.addEventListener('keydown', onKeydown)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
-  ++loadSequence
-  loadController?.abort()
+const {
+  tab,
+  isStandalone,
+  shellTitle,
+  shellDescription,
+  workspaceShortcuts,
+  listState,
+  loading,
+  error,
+  message,
+  page,
+  totalPages,
+  keyword,
+  statusFilter,
+  drawerMode,
+  editingProduct,
+  pendingActions,
+  confirmationPending,
+  confirmation,
+  summary,
+  guideOverview,
+  checkInCodes,
+  users,
+  appointments,
+  products,
+  orders,
+  filteredSlots,
+  filteredAppointments,
+  filteredProducts,
+  filteredOrders,
+  filteredExhibits,
+  filteredLogs,
+  artifacts,
+  userForm,
+  slotForm,
+  createProductForm,
+  editProductForm,
+  exhibitForm,
+  canCreateOnTab,
+  createCtaLabel,
+  drawerTitle,
+  drawerKicker,
+  activeItems,
+  searchPlaceholder,
+  pendingAppointmentCount,
+  lowStockProductCount,
+  paidOrderCount,
+  signalWidth,
+  unsaved,
+  load,
+  checkInAppointment,
+  switchGuideMode,
+  invalidateGuideCache,
+  action,
+  isPending,
+  openCreateDrawer,
+  closeDrawer,
+  switchTab,
+  refreshList,
+  clearFilters,
+  goToPage,
+  createUser,
+  createSlot,
+  createProduct,
+  beginProductEdit,
+  saveProduct,
+  createExhibit,
+  cancelProductEdit,
+  confirmAction,
+} = useAdminOperationsLegacy({
+  lockedTab: toRef(props, 'lockedTab'),
+  auth,
+  route,
+  router,
+  createFormElement,
+  editFormElement,
 })
 </script>
 
@@ -490,6 +120,10 @@ onBeforeUnmount(() => {
       </RouterLink>
     </template>
     <InlineStatus :message="message" kind="success" /><InlineStatus :message="error || listState[tab].error" kind="error" />
+    <nav v-if="!isStandalone && workspaceShortcuts.length" class="admin-v2-shortcuts" data-testid="admin-v2-shortcuts" aria-label="后台 2.0 独立工作台">
+      <span class="admin-v2-shortcuts__label">后台 2.0 独立工作台</span>
+      <RouterLink v-for="item in workspaceShortcuts" :key="item.to" class="admin-v2-shortcuts__link" :to="item.to">{{ item.label }}</RouterLink>
+    </nav>
     <section v-if="summary && !isStandalone" class="dashboard-summary dashboard-summary--operations" data-glass="light" aria-label="运营概览">
       <article><span>用户总数</span><strong>{{ summary.userCount }}</strong><small>人</small></article>
       <article>
@@ -673,7 +307,7 @@ onBeforeUnmount(() => {
                 <label><span>结束时间</span><input v-model="slotForm.endTime" type="time" required /></label>
               </div>
               <label><span>可预约人数</span><input v-model.number="slotForm.capacity" type="number" min="1" max="500" required /></label>
-              <label><span>初始状态</span><el-select v-model="slotForm.status" popper-class="museum-select-popper"><el-option label="开放" value="OPEN" /><el-option label="关闭" value="CLOSED" /><el-option label="取消" value="CANCELLED" /></el-select></label>
+              <label><span>初始状态</span><AdminSelect v-model="slotForm.status" :options="[{ label: '开放', value: 'OPEN' }, { label: '关闭', value: 'CLOSED' }, { label: '取消', value: 'CANCELLED' }]" /></label>
               <div class="admin-form-actions"><FluidButton type="submit" block :loading="isPending('/admin/appointment-slots')">创建时段</FluidButton><FluidButton variant="ghost" block type="button" :disabled="pendingActions.length > 0" @click="closeDrawer">取消</FluidButton></div>
             </form>
 
@@ -693,7 +327,7 @@ onBeforeUnmount(() => {
             </form>
 
             <form v-else-if="tab === 'exhibits'" ref="createFormElement" :inert="pendingActions.length > 0" class="admin-inline-form admin-drawer-form" @submit.prevent="createExhibit">
-              <label><span>关联文物</span><el-select v-model="exhibitForm.artifactId" popper-class="museum-select-popper" placeholder="请选择关联文物" required><el-option v-for="artifact in artifacts.filter(x => !x.deleted)" :key="artifact.id" :label="artifact.title" :value="artifact.id" /></el-select></label>
+              <label><span>关联文物</span><AdminSelect v-model="exhibitForm.artifactId" placeholder="请选择关联文物" required :options="artifacts.filter(x => !x.deleted).map(artifact => ({ label: artifact.title, value: artifact.id }))" /></label>
               <div class="admin-form-grid">
                 <label><span>展项名称</span><input v-model.trim="exhibitForm.title" required /></label>
                 <label><span>显示编号 <em>可选</em></span><input v-model.trim="exhibitForm.displayNo" maxlength="32" /></label>

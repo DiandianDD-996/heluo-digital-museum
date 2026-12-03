@@ -3,13 +3,14 @@ package com.heluo.museum.auth;
 import com.heluo.museum.common.api.ApiResponse;
 import com.heluo.museum.common.audit.OperationLogService;
 import com.heluo.museum.common.error.ConflictException;
+import com.heluo.museum.common.error.RateLimitExceededException;
 import com.heluo.museum.common.error.ResourceNotFoundException;
 import com.heluo.museum.common.notification.NotificationService;
 import com.heluo.museum.common.web.SlidingWindowLimiter;
 import com.heluo.museum.common.web.SlidingWindowLimiter.Quota;
 import com.heluo.museum.common.web.TrustedClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -19,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,23 +50,44 @@ public class AuthController {
     private final NotificationService notificationService;
     private final OperationLogService operationLogService;
     private final TrustedClientIpResolver clientIps;
-    private final SlidingWindowLimiter passwordResetLimiter;
+    private final Clock clock;
+    private final SlidingWindowLimiter authLimiter;
+    private final int loginIpLimitPerMinute;
+    private final int loginAccountFailuresPer5m;
+    private final int registerIpLimitPerMinute;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final SecureRandom secureRandom = new SecureRandom();
 
     AuthController(JdbcTemplate jdbc, JwtService jwt, NotificationService notificationService,
                    OperationLogService operationLogService, TrustedClientIpResolver clientIps, Clock clock) {
+        this(jdbc, jwt, notificationService, operationLogService, clientIps, clock, 60, 5, 30);
+    }
+
+    @Autowired
+    AuthController(JdbcTemplate jdbc, JwtService jwt, NotificationService notificationService,
+                   OperationLogService operationLogService, TrustedClientIpResolver clientIps, Clock clock,
+                   @Value("${museum.security.login-ip-limit-per-minute:60}") int loginIpLimitPerMinute,
+                   @Value("${museum.security.login-account-failures-per-5m:5}") int loginAccountFailuresPer5m,
+                   @Value("${museum.security.register-ip-limit-per-minute:30}") int registerIpLimitPerMinute) {
         this.jdbc = jdbc;
         this.jwt = jwt;
         this.notificationService = notificationService;
         this.operationLogService = operationLogService;
         this.clientIps = clientIps;
-        this.passwordResetLimiter = new SlidingWindowLimiter(clock);
+        this.clock = clock;
+        this.authLimiter = new SlidingWindowLimiter(clock);
+        this.loginIpLimitPerMinute = Math.max(1, loginIpLimitPerMinute);
+        this.loginAccountFailuresPer5m = Math.max(1, loginAccountFailuresPer5m);
+        this.registerIpLimitPerMinute = Math.max(1, registerIpLimitPerMinute);
     }
 
     @PostMapping("/register")
     @Transactional
-    public ResponseEntity<ApiResponse<UserView>> register(@Valid @RequestBody Register body) {
+    public ResponseEntity<ApiResponse<UserView>> register(@Valid @RequestBody Register body, HttpServletRequest request) {
+        String ip = clientIps.resolve(request);
+        if (!authLimiter.tryAcquire(new Quota("register:ip", ip, Duration.ofMinutes(1), registerIpLimitPerMinute))) {
+            throw new RateLimitExceededException("注册请求过于频繁，请稍后再试");
+        }
         String email = blank(body.email());
         String phone = blank(body.phone());
         if (count("select count(*) from users where username=?", body.username()) > 0) {
@@ -87,20 +110,31 @@ public class AuthController {
 
     @PostMapping("/login")
     @Transactional
-    public ApiResponse<LoginResult> login(@Valid @RequestBody Login body) {
+    public ApiResponse<LoginResult> login(@Valid @RequestBody Login body, HttpServletRequest request) {
+        String ip = clientIps.resolve(request);
+        String accountKey = body.username().strip().toLowerCase(Locale.ROOT);
+        Quota accountFailQuota = new Quota("login:fail", accountKey, Duration.ofMinutes(5), loginAccountFailuresPer5m);
+        if (!authLimiter.tryAcquire(new Quota("login:ip", ip, Duration.ofMinutes(1), loginIpLimitPerMinute))
+                || authLimiter.isLimited(accountFailQuota)) {
+            throw new RateLimitExceededException("登录尝试过于频繁，请稍后再试");
+        }
+
         List<LoginRow> matches = jdbc.query(
                 "select id,password_hash,status from users where username=? and deleted_at is null",
                 (rs, rowNum) -> new LoginRow(rs.getLong("id"), rs.getString("password_hash"), rs.getString("status")),
                 body.username());
         if (matches.isEmpty() || !"ACTIVE".equals(matches.get(0).status())
                 || !encoder.matches(body.password(), matches.get(0).passwordHash())) {
+            authLimiter.tryAcquire(accountFailQuota);
             throw new InvalidCredentialsException();
         }
+        authLimiter.clear("login:fail", accountKey);
         long id = matches.get(0).id();
         JwtService.Token token = jwt.issue(id);
+        Timestamp now = Timestamp.from(clock.instant());
         jdbc.update("insert into auth_sessions(id,user_id,expires_at) values(?,?,?)", token.id(), id,
                 Timestamp.from(token.expiresAt()));
-        jdbc.update("update users set last_login_at=current_timestamp(3) where id=?", id);
+        jdbc.update("update users set last_login_at=? where id=?", now, id);
         operationLogService.record(id, "AUTH", "LOGIN", "USER", String.valueOf(id));
         return ApiResponse.ok(new LoginResult(token.value(), token.expiresAt().toString(), userView(id)), "login");
     }
@@ -114,11 +148,13 @@ public class AuthController {
     public ApiResponse<Map<String, String>> logout(Authentication authentication,
                                                     @RequestHeader("Authorization") String authorization) {
         String rawToken = authorization.substring(7);
-        String sessionId = io.jsonwebtoken.Jwts.parser().verifyWith(
-                        io.jsonwebtoken.security.Keys.hmacShaKeyFor(jwt.secretBytes())).build()
+        String sessionId = io.jsonwebtoken.Jwts.parser()
+                .clock(() -> java.util.Date.from(clock.instant()))
+                .verifyWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(jwt.secretBytes())).build()
                 .parseSignedClaims(rawToken).getPayload().getId();
         long userId = actorId(authentication);
-        jdbc.update("update auth_sessions set revoked_at=current_timestamp(3) where id=? and user_id=?", sessionId, userId);
+        jdbc.update("update auth_sessions set revoked_at=? where id=? and user_id=?",
+                Timestamp.from(clock.instant()), sessionId, userId);
         operationLogService.record(userId, "AUTH", "LOGOUT", "USER", String.valueOf(userId));
         return ApiResponse.ok(Map.of("status", "logged_out"), "logout");
     }
@@ -128,7 +164,7 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Map<String, String>>> requestPasswordReset(
             @Valid @RequestBody PasswordResetRequest body, HttpServletRequest request) {
         String username = body.username().strip();
-        if (!passwordResetLimiter.tryAcquire(
+        if (!authLimiter.tryAcquire(
                 new Quota("ip", clientIps.resolve(request), Duration.ofMinutes(1), 5),
                 new Quota("account", username.toLowerCase(Locale.ROOT), Duration.ofMinutes(10), 3))) {
             return passwordResetAccepted();
@@ -139,9 +175,10 @@ public class AuthController {
         if (!users.isEmpty()) {
             ResetUser user = users.get(0);
             String rawToken = newToken();
-            jdbc.update("update password_reset_tokens set used_at=current_timestamp(3) where user_id=? and used_at is null", user.id());
+            Timestamp now = Timestamp.from(clock.instant());
+            jdbc.update("update password_reset_tokens set used_at=? where user_id=? and used_at is null", now, user.id());
             jdbc.update("insert into password_reset_tokens(id,user_id,token_hash,expires_at) values(?,?,?,?)", UUID.randomUUID().toString(),
-                    user.id(), sha256(rawToken), Timestamp.from(Instant.now().plus(30, ChronoUnit.MINUTES)));
+                    user.id(), sha256(rawToken), Timestamp.from(clock.instant().plus(30, ChronoUnit.MINUTES)));
             notificationService.sendPasswordReset(user.email(), rawToken);
             operationLogService.record(user.id(), "AUTH", "PASSWORD_RESET_REQUEST", "USER", String.valueOf(user.id()));
         }
@@ -157,20 +194,21 @@ public class AuthController {
     @Transactional
     public ApiResponse<Map<String, String>> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirm body) {
         String tokenHash = sha256(body.resetToken());
+        Timestamp now = Timestamp.from(clock.instant());
         List<Long> userIds = jdbc.query(
-                "select user_id from password_reset_tokens where token_hash=? and used_at is null and expires_at>current_timestamp(3)",
-                (rs, rowNum) -> rs.getLong(1), tokenHash);
+                "select user_id from password_reset_tokens where token_hash=? and used_at is null and expires_at>?",
+                (rs, rowNum) -> rs.getLong(1), tokenHash, now);
         if (userIds.isEmpty()) {
             throw new ResourceNotFoundException("重置链接无效或已过期");
         }
-        int consumed = jdbc.update("update password_reset_tokens set used_at=current_timestamp(3) "
-                + "where token_hash=? and used_at is null and expires_at>current_timestamp(3)", tokenHash);
+        int consumed = jdbc.update("update password_reset_tokens set used_at=? "
+                + "where token_hash=? and used_at is null and expires_at>?", now, tokenHash, now);
         if (consumed != 1) {
             throw new ResourceNotFoundException("重置链接无效或已过期");
         }
         long userId = userIds.get(0);
         jdbc.update("update users set password_hash=? where id=?", encoder.encode(body.newPassword()), userId);
-        jdbc.update("update auth_sessions set revoked_at=current_timestamp(3) where user_id=? and revoked_at is null", userId);
+        jdbc.update("update auth_sessions set revoked_at=? where user_id=? and revoked_at is null", now, userId);
         operationLogService.record(userId, "AUTH", "PASSWORD_RESET_CONFIRM", "USER", String.valueOf(userId));
         return ApiResponse.ok(Map.of("status", "password_reset"), "password-reset-confirm");
     }

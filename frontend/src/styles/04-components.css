@@ -494,6 +494,35 @@
     box-shadow: var(--shadow-lg);
     overflow: hidden;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                max-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 220ms ease;
+    will-change: transform;
+  }
+
+  .bottom-sheet.is-dragging {
+    transition: none;
+  }
+
+  .bottom-sheet-transition-enter-active .bottom-sheet-scrim,
+  .bottom-sheet-transition-leave-active .bottom-sheet-scrim {
+    transition: opacity 220ms ease;
+  }
+
+  .bottom-sheet-transition-enter-from .bottom-sheet-scrim,
+  .bottom-sheet-transition-leave-to .bottom-sheet-scrim {
+    opacity: 0;
+  }
+
+  .bottom-sheet-transition-enter-active .bottom-sheet,
+  .bottom-sheet-transition-leave-active .bottom-sheet {
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 220ms ease;
+  }
+
+  .bottom-sheet-transition-enter-from .bottom-sheet,
+  .bottom-sheet-transition-leave-to .bottom-sheet {
+    transform: translate3d(0, 100%, 0);
   }
 
   .bottom-sheet[data-snap-point="full"] {
@@ -510,6 +539,11 @@
     border: 0;
     background: transparent;
     cursor: grab;
+    touch-action: none;
+  }
+
+  .bottom-sheet-handle:active {
+    cursor: grabbing;
   }
 
   .bottom-sheet-handle i {

@@ -2,16 +2,12 @@ spring:
   application:
     name: museum-api
   datasource:
-    url: ${MUSEUM_DB_URL:jdbc:mysql://localhost:3306/museum?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    url: ${MUSEUM_DB_URL:jdbc:mysql://localhost:3306/museum?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
     username: ${MUSEUM_DB_USERNAME:museum}
     password: ${MUSEUM_DB_PASSWORD:change-me}
     hikari:
       connection-timeout: 5000
       validation-timeout: 2000
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
   flyway:
     enabled: true
     baseline-on-migrate: false
@@ -26,6 +22,10 @@ spring:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 5000
       mail.smtp.writetimeout: 5000
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      max-request-size: 32MB
 logging:
   pattern:
     level: '%5p [requestId:%X{requestId}]'
@@ -33,11 +33,19 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+springdoc:
+  api-docs:
+    enabled: ${MUSEUM_OPENAPI_ENABLED:false}
+  swagger-ui:
+    enabled: ${MUSEUM_OPENAPI_ENABLED:false}
 server:
   forward-headers-strategy: none
   port: ${MUSEUM_SERVER_PORT:8080}
@@ -72,7 +80,14 @@ museum:
   orders:
     expiry-initial-delay-ms: ${MUSEUM_ORDER_EXPIRY_INITIAL_DELAY_MS:60000}
     expiry-scan-ms: ${MUSEUM_ORDER_EXPIRY_SCAN_MS:60000}
+  housekeeping:
+    rolling-slots-enabled: ${MUSEUM_HOUSEKEEPING_ROLLING_SLOTS_ENABLED:false}
+    cleanup-cron: ${MUSEUM_HOUSEKEEPING_CLEANUP_CRON:0 15 3 * * *}
+    session-retention-days: ${MUSEUM_HOUSEKEEPING_SESSION_RETENTION_DAYS:7}
+    unique-retention-days: ${MUSEUM_HOUSEKEEPING_UNIQUE_RETENTION_DAYS:30}
   analytics:
     enabled: ${MUSEUM_ANALYTICS_ENABLED:true}
     demo-seed-enabled: ${MUSEUM_ANALYTICS_DEMO_SEED_ENABLED:false}
     visitor-salt: ${MUSEUM_ANALYTICS_VISITOR_SALT:heluo-museum-analytics-v1}
+  media:
+    upload-dir: ${MUSEUM_UPLOAD_DIR:./var/uploads}

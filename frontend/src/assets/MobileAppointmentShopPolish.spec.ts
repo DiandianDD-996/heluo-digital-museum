@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const appointment = readFileSync(resolve(process.cwd(), 'src/views/AppointmentView.vue'), 'utf8')
+const appointment = [
+  readFileSync(resolve(process.cwd(), 'src/views/AppointmentView.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/styles/routes/appointment.css'), 'utf8'),
+].join('\n')
 const shop = readFileSync(resolve(process.cwd(), 'src/views/ShopView.vue'), 'utf8')
 
 describe('mobile appointment and shop polish (Heluo Editorial 2.0)', () => {

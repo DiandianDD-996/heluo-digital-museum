@@ -280,6 +280,8 @@ function containTab(event: KeyboardEvent) {
   max-height: 484px;
   object-fit: contain;
   border-radius: var(--radius-xs);
+  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
   filter: drop-shadow(0 20px 28px var(--plinth-contact-shadow));
 }
 

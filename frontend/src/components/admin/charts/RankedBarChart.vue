@@ -17,7 +17,7 @@ const props = withDefaults(defineProps<{
   subtitle?: string
 }>(), {
   title: '热门馆藏与 3D 展项访问榜',
-  subtitle: '双层进度条对比总浏览（PV）与独立访客（UV）复访粘性',
+  subtitle: '对比总浏览（PV）与累计日访客（按日去重之和，跨天访问按天计次）',
 })
 
 const THUMB_MAP: Record<string, string> = {

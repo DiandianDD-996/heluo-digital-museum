@@ -44,6 +44,7 @@ const viewerStub = defineComponent({
   props: {
     modelUrl: { type: String, required: true },
     showSpatialGuide: { type: Boolean, default: false },
+    tourFocusMode: { type: Boolean, default: false },
     activePart: { type: String, default: null },
   },
   emits: ['mode-change', 'quality-change', 'state-change', 'point-cloud-state', 'part-focus', 'user-interact'],
@@ -58,6 +59,7 @@ const viewerStub = defineComponent({
       class: 'viewer-stub',
       'data-model-url': props.modelUrl,
       'data-spatial-guide': String(props.showSpatialGuide),
+      'data-tour-focus-mode': String(props.tourFocusMode),
       'data-active-part': props.activePart ?? '',
     })
   },
@@ -310,8 +312,10 @@ describe('ExhibitDetailView point-cloud mode control', () => {
 
   it('keeps dark-theme overrides out of <style scoped> :global() prefix selectors', () => {
     const sfc = readFileSync(resolve(process.cwd(), 'src/views/ExhibitDetailView.vue'), 'utf8')
-    const scopedBlock = sfc.match(/<style\s+scoped>([\s\S]*?)<\/style>/)?.[1] ?? ''
-    expect(scopedBlock).not.toContain(':global(html[data-theme="dark"])')
+    const scopedCss = readFileSync(resolve(process.cwd(), 'src/styles/routes/exhibit-detail.css'), 'utf8')
+    const inlineScoped = sfc.match(/<style\s+scoped(?:\s+src="[^"]*")?>([\s\S]*?)<\/style>/)?.[1] ?? ''
+    expect(scopedCss).not.toContain(':global(html[data-theme="dark"])')
+    expect(inlineScoped).not.toContain(':global(html[data-theme="dark"])')
     expect(sfc).toContain('html[data-theme="dark"] .immersive-exhibit .exhibit-scene::after')
   })
 
@@ -386,6 +390,7 @@ describe('ExhibitDetailView point-cloud mode control', () => {
   })
 
   it('toggles 3D spatial scale guide and yields micro-tour immediately on visitor gesture', async () => {
+    localStorage.removeItem('museum-audio-darkroom-invite-dismissed')
     vi.useFakeTimers()
     const wrapper = mount(ExhibitDetailView, {
       global: { stubs: { ThreeExhibitViewer: viewerStub, BottomSheet: true } },
@@ -395,9 +400,15 @@ describe('ExhibitDetailView point-cloud mode control', () => {
     expect(wrapper.get('.viewer-stub').attributes('data-spatial-guide')).toBe('false')
     await wrapper.get('[data-testid="spatial-guide-toggle"]').trigger('click')
     expect(wrapper.get('.viewer-stub').attributes('data-spatial-guide')).toBe('true')
+    expect(wrapper.find('[data-testid="darkroom-audio-invite"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="start-micro-tour"]').trigger('click')
     expect(wrapper.get('[data-testid="micro-tour-bar"]').attributes('data-tour-state')).toBe('playing')
+    expect(wrapper.get('.exhibit-scene').classes()).toContain('is-tour-active')
+    expect(wrapper.get('.viewer-stub').attributes('data-spatial-guide')).toBe('false')
+    expect(wrapper.get('.viewer-stub').attributes('data-tour-focus-mode')).toBe('true')
+    expect(wrapper.get('.exhibit-scene__ruler').attributes('data-tour-focus-hidden')).toBe('true')
+    expect(wrapper.find('[data-testid="darkroom-audio-invite"]').exists()).toBe(false)
     expect(focusPart).toHaveBeenCalledTimes(1)
     expect(focusPart).toHaveBeenLastCalledWith('ear', { animated: true })
 
@@ -417,6 +428,15 @@ describe('ExhibitDetailView point-cloud mode control', () => {
     await wrapper.get('[data-testid="micro-tour-next"]').trigger('click')
     expect(focusPart).toHaveBeenCalledTimes(3)
     expect(focusPart).toHaveBeenLastCalledWith('feet', { animated: true })
+
+    // Closing micro-tour smoothly restores spatial guide & darkroom invite
+    await wrapper.get('.micro-tour-bar__close').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.exhibit-scene').classes()).not.toContain('is-tour-active')
+    expect(wrapper.get('.viewer-stub').attributes('data-spatial-guide')).toBe('true')
+    expect(wrapper.get('.viewer-stub').attributes('data-tour-focus-mode')).toBe('false')
+    expect(wrapper.get('.exhibit-scene__ruler').attributes('data-tour-focus-hidden')).toBe('false')
+    expect(wrapper.find('[data-testid="darkroom-audio-invite"]').exists()).toBe(true)
 
     wrapper.unmount()
     vi.useRealTimers()

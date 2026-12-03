@@ -3,6 +3,7 @@ import '../styles/07-admin.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'
+import { hasAdminAccess } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 import { refreshAdminNavCounts } from '../composables/useAdminNavCounts'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
@@ -12,6 +13,7 @@ import InlineStatus from '../components/InlineStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import AdminActionButton from '../components/AdminActionButton.vue'
 import AdminConfirmDialog from '../components/AdminConfirmDialog.vue'
+import AdminMediaUploader from '../components/AdminMediaUploader.vue'
 
 interface ProductItem {
   id: number
@@ -39,7 +41,7 @@ interface CategoryOption {
 }
 
 interface ArtifactSlugOption {
-  id: number
+  id?: number
   title: string
   slug: string
 }
@@ -49,6 +51,9 @@ type ViewFilter = 'all' | 'lowStock' | 'trash'
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+const canManageProducts = computed(() => hasAdminAccess(auth, ['ADMIN', 'STORE_MANAGER']))
+const canReadAdminCatalog = computed(() => hasAdminAccess(auth, ['ADMIN', 'CURATOR']))
 
 const items = ref<ProductItem[]>([])
 const categories = ref<CategoryOption[]>([])
@@ -123,7 +128,7 @@ async function load() {
   try {
     await auth.initialize()
     if (seq !== loadSeq) return
-    if (!auth.isAdmin) {
+    if (!canManageProducts.value) {
       await router.replace('/login')
       return
     }
@@ -136,10 +141,12 @@ async function load() {
     if (statusFilter.value && viewMode.value !== 'trash') params.set('status', statusFilter.value)
     if (keyword.value.trim()) params.set('keyword', keyword.value.trim())
 
+    const categoryPath = canReadAdminCatalog.value ? '/admin/categories' : '/categories'
+    const artifactPath = canReadAdminCatalog.value ? '/admin/artifacts?page=1&size=100&deleted=false' : '/artifacts?page=1&size=100'
     const [prodData, catData, artData] = await Promise.all([
       apiGet<ContentPage<ProductItem>>(`/admin/products?${params.toString()}`, auth.token, { signal: controller.signal }),
-      categories.value.length ? Promise.resolve(categories.value) : apiGet<CategoryOption[]>('/admin/categories', auth.token, { signal: controller.signal }),
-      artifacts.value.length ? Promise.resolve({ items: artifacts.value }) : apiGet<ContentPage<ArtifactSlugOption>>('/admin/artifacts?page=1&size=100&deleted=false', auth.token, { signal: controller.signal }),
+      categories.value.length ? Promise.resolve(categories.value) : apiGet<CategoryOption[]>(categoryPath, auth.token, { signal: controller.signal }),
+      artifacts.value.length ? Promise.resolve({ items: artifacts.value }) : apiGet<ContentPage<ArtifactSlugOption>>(artifactPath, auth.token, { signal: controller.signal }),
     ])
     if (seq !== loadSeq) return
     items.value = prodData.items
@@ -378,7 +385,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell
-    v-if="auth.isAdmin"
+    v-if="canManageProducts"
     title="文创商品台账"
     description="管理文创商品定价、行内快捷补货、双语策展文案及灵感馆藏文物溯源关联。"
     section="products"
@@ -588,14 +595,19 @@ onBeforeUnmount(() => {
                 <span>灵感关联文物 <em>文创溯源展示</em></span>
                 <select v-model="form.inspirationArtifactSlug">
                   <option value="">暂不关联</option>
-                  <option v-for="art in artifacts" :key="art.id" :value="art.slug">
+                  <option v-for="art in artifacts" :key="art.id ?? art.slug" :value="art.slug">
                     {{ art.title }}（{{ art.slug }}）
                   </option>
                 </select>
               </label>
             </div>
 
-            <label><span>封面图片路径</span><input v-model.trim="form.coverImageUrl" maxlength="500" /></label>
+            <AdminMediaUploader
+              v-model="form.coverImageUrl"
+              kind="IMAGE"
+              label="封面图片路径"
+              placeholder="/media/products/…"
+            />
             <label><span>中文摘要</span><textarea v-model.trim="form.summary" rows="2" maxlength="500" /></label>
             <label><span>英文摘要 <em>可选</em></span><textarea v-model.trim="form.summaryEn" rows="2" maxlength="1000" /></label>
             <label><span>中文商品故事</span><textarea v-model.trim="form.description" rows="3" /></label>

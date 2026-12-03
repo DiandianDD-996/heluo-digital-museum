@@ -6,20 +6,24 @@ import com.heluo.museum.common.error.ConflictException;
 import com.heluo.museum.common.error.ContentPage;
 import com.heluo.museum.common.error.ResourceNotFoundException;
 import com.heluo.museum.common.notification.NotificationService;
-import jakarta.transaction.Transactional;
+import com.heluo.museum.common.web.CsvExportSupport;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -41,17 +45,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/users")
 public class AdminUserController {
     private static final Set<String> VALID_STATUSES = Set.of("ACTIVE", "DISABLED");
+    private static final Set<String> VALID_ROLES = Set.of("USER", "ADMIN", "CURATOR", "RECEPTIONIST", "STORE_MANAGER");
 
     private final JdbcTemplate jdbc;
     private final OperationLogService operationLogService;
     private final NotificationService notificationService;
+    private final Clock clock;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final SecureRandom random = new SecureRandom();
 
-    AdminUserController(JdbcTemplate jdbc, OperationLogService operationLogService, NotificationService notificationService) {
+    AdminUserController(JdbcTemplate jdbc, OperationLogService operationLogService, NotificationService notificationService, Clock clock) {
         this.jdbc = jdbc;
         this.operationLogService = operationLogService;
         this.notificationService = notificationService;
+        this.clock = clock;
     }
 
     @GetMapping
@@ -73,12 +80,12 @@ public class AdminUserController {
             params.add(normalizedStatus);
         }
         if (keyword != null && !keyword.isBlank()) {
-            String escaped = escapeLike(keyword.trim().toLowerCase(Locale.ROOT));
+            String escaped = CsvExportSupport.escapeLike(keyword.trim().toLowerCase(Locale.ROOT));
             String pattern = "%" + escaped + "%";
-            where.append(" and (lower(u.username) like ? escape '\\'"
-                    + " or lower(u.nickname) like ? escape '\\'"
-                    + " or lower(coalesce(u.email,'')) like ? escape '\\'"
-                    + " or lower(coalesce(u.phone,'')) like ? escape '\\')");
+            where.append(" and (lower(u.username) like ? escape '!'"
+                    + " or lower(u.nickname) like ? escape '!'"
+                    + " or lower(coalesce(u.email,'')) like ? escape '!'"
+                    + " or lower(coalesce(u.phone,'')) like ? escape '!')");
             for (int i = 0; i < 4; i++) {
                 params.add(pattern);
             }
@@ -95,7 +102,7 @@ public class AdminUserController {
                         + " order by u.created_at desc,u.id desc limit ? offset ?",
                 (rs, rowNum) -> new UserAdminView(rs.getLong("id"), rs.getString("username"), rs.getString("nickname"),
                         empty(rs.getString("email")), empty(rs.getString("phone")), rs.getString("status"),
-                        List.of(empty(rs.getString("role_codes")).split(",")), rs.getTimestamp("created_at").toInstant().toString()),
+                        parseRoles(rs.getString("role_codes")), rs.getTimestamp("created_at").toInstant().toString()),
                 dataArguments.toArray());
         return ApiResponse.ok(ContentPage.of(items, page, size, total), "admin-users");
     }
@@ -103,6 +110,7 @@ public class AdminUserController {
     @PostMapping
     @Transactional
     public ApiResponse<UserAdminView> create(Authentication authentication, @Valid @RequestBody CreateUser body) {
+        List<String> rolesToAssign = normalizeRoles(body.roles(), List.of("USER"));
         String email = blank(body.email());
         String phone = blank(body.phone());
         if (count("select count(*) from users where username=?", body.username()) > 0
@@ -110,13 +118,49 @@ public class AdminUserController {
                 || (phone != null && count("select count(*) from users where phone=?", phone) > 0)) {
             throw new ConflictException("用户名、邮箱或手机号已被使用");
         }
+        long actorId = actorId(authentication);
         jdbc.update("insert into users(username,password_hash,nickname,email,phone) values(?,?,?,?,?)", body.username(),
                 passwordEncoder.encode(body.password()), body.nickname(), email, phone);
         long id = jdbc.queryForObject("select id from users where username=?", Long.class, body.username());
-        jdbc.update("insert into user_roles(user_id,role_id,assigned_by) select ?,id,? from roles where code='USER'", id,
-                actorId(authentication));
-        operationLogService.record(actorId(authentication), "USER", "CREATE", "USER", String.valueOf(id));
+        for (String roleCode : rolesToAssign) {
+            jdbc.update("insert into user_roles(user_id,role_id,assigned_by) select ?,id,? from roles where code=?",
+                    id, actorId, roleCode);
+        }
+        operationLogService.record(actorId, "USER", "CREATE", "USER", String.valueOf(id));
         return ApiResponse.ok(userById(id), "admin-user-create");
+    }
+
+    @PatchMapping("/{id}/roles")
+    @Transactional
+    public ApiResponse<UserAdminView> updateRoles(Authentication authentication, @PathVariable long id,
+                                                   @Valid @RequestBody RoleUpdate body) {
+        long actorId = actorId(authentication);
+        List<String> targetRoles = normalizeRoles(body.roles(), null);
+        lockUserRow(id);
+        UserAdminView current = userById(id);
+
+        boolean losingAdmin = current.roles().contains("ADMIN") && !targetRoles.contains("ADMIN");
+        if (losingAdmin) {
+            if (id == actorId) {
+                throw new ConflictException("禁止取消当前登录管理员自身的 ADMIN 角色");
+            }
+            if ("ACTIVE".equals(current.status()) && countOtherActiveAdmins(id) == 0) {
+                throw new ConflictException("系统至少需保留一名活跃管理员，禁止移除最后一个 ADMIN 权限");
+            }
+        }
+
+        boolean rolesChanged = !Set.copyOf(current.roles()).equals(Set.copyOf(targetRoles));
+        jdbc.update("delete from user_roles where user_id=?", id);
+        for (String roleCode : targetRoles) {
+            jdbc.update("insert into user_roles(user_id,role_id,assigned_by) select ?,id,? from roles where code=?",
+                    id, actorId, roleCode);
+        }
+        if (rolesChanged && id != actorId) {
+            jdbc.update("update auth_sessions set revoked_at=? where user_id=? and revoked_at is null",
+                    Timestamp.from(clock.instant()), id);
+        }
+        operationLogService.record(actorId, "USER", "ROLE_UPDATE", "USER", String.valueOf(id));
+        return ApiResponse.ok(userById(id), "admin-user-roles");
     }
 
     @PatchMapping("/{id}/status")
@@ -124,11 +168,21 @@ public class AdminUserController {
     public ApiResponse<UserAdminView> updateStatus(Authentication authentication, @PathVariable long id,
                                                     @Valid @RequestBody StatusUpdate body) {
         long actorId = actorId(authentication);
+        lockUserRow(id);
         UserAdminView user = userById(id);
-        if (user.roles().contains("ADMIN")) {
-            throw new ConflictException("第一版不允许通过后台禁用或恢复管理员账号");
+        if ("DISABLED".equals(body.status())) {
+            if (id == actorId) {
+                throw new ConflictException("禁止禁用当前正在使用的管理员账号");
+            }
+            if (user.roles().contains("ADMIN") && countOtherActiveAdmins(id) == 0) {
+                throw new ConflictException("系统至少需保留一名活跃管理员，禁止禁用最后一个 ADMIN 账号");
+            }
         }
         jdbc.update("update users set status=? where id=?", body.status(), id);
+        if ("DISABLED".equals(body.status())) {
+            jdbc.update("update auth_sessions set revoked_at=? where user_id=? and revoked_at is null",
+                    Timestamp.from(clock.instant()), id);
+        }
         operationLogService.record(actorId, "USER", "STATUS_" + body.status(), "USER", String.valueOf(id));
         return ApiResponse.ok(userById(id), "admin-user-status");
     }
@@ -141,9 +195,10 @@ public class AdminUserController {
             throw new ConflictException("该账号未绑定邮箱，无法发送重置链接");
         }
         String rawToken = newToken();
-        jdbc.update("update password_reset_tokens set used_at=current_timestamp(3) where user_id=? and used_at is null", id);
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("update password_reset_tokens set used_at=? where user_id=? and used_at is null", now, id);
         jdbc.update("insert into password_reset_tokens(id,user_id,token_hash,expires_at) values(?,?,?,?)", UUID.randomUUID().toString(),
-                id, sha256(rawToken), Timestamp.from(Instant.now().plus(30, ChronoUnit.MINUTES)));
+                id, sha256(rawToken), Timestamp.from(clock.instant().plus(30, ChronoUnit.MINUTES)));
         notificationService.sendPasswordReset(user.email(), rawToken);
         operationLogService.record(actorId(authentication), "USER", "PASSWORD_RESET", "USER", String.valueOf(id));
         return ApiResponse.ok(java.util.Map.of("status", "accepted"), "admin-user-reset-password");
@@ -157,15 +212,63 @@ public class AdminUserController {
                         + " where u.id=? and u.deleted_at is null group by u.id,u.username,u.nickname,u.email,u.phone,u.status,u.created_at",
                 (rs, rowNum) -> new UserAdminView(rs.getLong("id"), rs.getString("username"), rs.getString("nickname"),
                         empty(rs.getString("email")), empty(rs.getString("phone")), rs.getString("status"),
-                        List.of(empty(rs.getString("role_codes")).split(",")), rs.getTimestamp("created_at").toInstant().toString()), id);
+                        parseRoles(rs.getString("role_codes")), rs.getTimestamp("created_at").toInstant().toString()), id);
         if (users.isEmpty()) {
             throw new ResourceNotFoundException("用户不存在");
         }
         return users.get(0);
     }
 
-    private static String escapeLike(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    private void lockUserRow(long id) {
+        List<Long> found = jdbc.query(
+                "select id from users where id=? and deleted_at is null for update",
+                (rs, rowNum) -> rs.getLong(1), id);
+        if (found.isEmpty()) {
+            throw new ResourceNotFoundException("用户不存在");
+        }
+    }
+
+    private int countOtherActiveAdmins(long excludedUserId) {
+        List<Long> ids = jdbc.query(
+                "select u.id from users u where u.status='ACTIVE' and u.deleted_at is null and u.id<>? "
+                        + "and exists (select 1 from user_roles ur join roles r on r.id=ur.role_id "
+                        + "where ur.user_id=u.id and r.code='ADMIN') for update",
+                (rs, rowNum) -> rs.getLong(1), excludedUserId);
+        return ids.size();
+    }
+
+    private static List<String> parseRoles(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    private static List<String> normalizeRoles(List<String> requested, List<String> fallback) {
+        if (requested == null || requested.isEmpty()) {
+            if (fallback != null) {
+                return fallback;
+            }
+            throw new IllegalArgumentException("请至少选择一个有效角色");
+        }
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String role : requested) {
+            if (role == null || role.isBlank()) {
+                continue;
+            }
+            String code = role.trim().toUpperCase(Locale.ROOT);
+            if (!VALID_ROLES.contains(code)) {
+                throw new IllegalArgumentException("不支持的角色编码：" + code);
+            }
+            normalized.add(code);
+        }
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException("请至少选择一个有效角色");
+        }
+        return List.copyOf(normalized);
     }
 
     private long count(String sql, Object... values) {
@@ -209,7 +312,11 @@ public class AdminUserController {
 
     public record CreateUser(@NotBlank @Pattern(regexp = "[A-Za-z0-9_]{3,32}") String username,
                              @NotBlank @Size(min = 8, max = 72) String password,
-                             @NotBlank @Size(max = 50) String nickname, @Email String email, @Size(max = 20) String phone) {
+                             @NotBlank @Size(max = 50) String nickname, @Email String email, @Size(max = 20) String phone,
+                             List<String> roles) {
+    }
+
+    public record RoleUpdate(@NotEmpty List<String> roles) {
     }
 
     public record StatusUpdate(@NotBlank @Pattern(regexp = "ACTIVE|DISABLED") String status) {

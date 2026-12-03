@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import '../styles/07-admin.css'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'
 import { downloadAdminCsv } from '../lib/adminCsvExport'
+import { hasAdminAccess } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 import { refreshAdminNavCounts } from '../composables/useAdminNavCounts'
 import AdminShell from '../components/AdminShell.vue'
@@ -54,6 +55,7 @@ interface OrderDetailView {
 
 const auth = useAuthStore()
 const router = useRouter()
+const canManageOrders = computed(() => hasAdminAccess(auth, ['ADMIN', 'STORE_MANAGER']))
 
 const items = ref<OrderRow[]>([])
 const page = ref(1)
@@ -110,7 +112,7 @@ async function load() {
   try {
     await auth.initialize()
     if (seq !== loadSeq) return
-    if (!auth.isAdmin) {
+    if (!canManageOrders.value) {
       await router.replace('/login')
       return
     }
@@ -246,7 +248,7 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell
-    v-if="auth.isAdmin"
+    v-if="canManageOrders"
     title="商城订单管理"
     description="支持全库订单检索、明细与流转时间轴抽屉核查、履约标记及 CSV 对账导出。"
     section="orders"

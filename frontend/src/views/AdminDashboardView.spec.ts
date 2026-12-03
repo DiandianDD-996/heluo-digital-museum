@@ -78,6 +78,7 @@ function samplePayload(overrides: Record<string, unknown> = {}) {
       lowStockProducts: 2,
       draftContents: 1,
       missingEnContents: 0,
+      lowFutureSlotDaysCount: 0,
     },
     lowStockProducts: [{ id: 8, sku: 'HL-CUP-01', slug: 'cup', name: '河流纹茶杯套装', stockQuantity: 3, availableStock: 3 }],
     ...overrides,
@@ -146,6 +147,9 @@ describe('AdminDashboardView', () => {
     expect(wrapper.text()).toContain('热门馆藏与 3D 展项访问榜')
     expect(wrapper.text()).toContain('河流纹茶杯套装 仅余 3 件')
     expect(wrapper.text()).toContain('洛笙向导 · 智能模型运行中')
+    expect(wrapper.text()).toContain('累计日访客')
+    expect(wrapper.text()).toContain('按自然日匿名去重统计日访客')
+    expect(wrapper.text()).not.toContain('独立访客 0 UV')
     expect(wrapper.find('.admin-kpi-spark').exists()).toBe(true)
     expect(wrapper.find('.admin-kpi-gauge').exists()).toBe(true)
     expect(wrapper.find('.admin-kpi-bars').exists()).toBe(true)
@@ -182,5 +186,36 @@ describe('AdminDashboardView', () => {
 
     expect(router.currentRoute.value.path).toBe('/admin/slots')
     expect(String(router.currentRoute.value.query.date)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('shows warning todo for missing future slot days and routes to /admin/slots on click', async () => {
+    apiGet.mockImplementation((path: string) => {
+      if (path.startsWith('/admin/dashboard/analytics')) {
+        return Promise.resolve(samplePayload({
+          hasRealTraffic: true,
+          todoCounts: {
+            pendingAppointments: 0,
+            paidOrders: 0,
+            lowStockProducts: 0,
+            draftContents: 0,
+            missingEnContents: 0,
+            lowFutureSlotDaysCount: 6,
+          },
+        }))
+      }
+      if (path === '/admin/guide/overview') {
+        return Promise.resolve({ enabled: true, usedToday: 12, dailyLimit: 200, inFlight: 0, runtimeMode: 'NORMAL' })
+      }
+      return Promise.resolve({})
+    })
+    const { wrapper, router } = await mountDashboard()
+
+    const slotTodo = wrapper.findAll('.admin-todo-row').find(el => el.text().includes('未来 30 天未放号开馆日'))
+    expect(slotTodo).toBeTruthy()
+    expect(slotTodo!.text()).toContain('6')
+    expect(slotTodo!.text()).toContain('请核对闭馆与特展安排后前往批排放号')
+    await slotTodo!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/slots')
   })
 })

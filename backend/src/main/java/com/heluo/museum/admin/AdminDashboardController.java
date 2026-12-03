@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -268,13 +269,34 @@ public class AdminDashboardController {
         }, Timestamp.from(prevStart.atStartOfDay(MUSEUM_ZONE).toInstant()),
                 Timestamp.from(today.plusDays(1).atStartOfDay(MUSEUM_ZONE).toInstant()));
 
-        // 6. Top content ranking
+        // 6. Top content ranking (join authoritative catalog tables so renamed titles reflect immediately)
         List<TopContentItem> topContent = jdbc.query("""
-                select route_type, target_slug, max(target_title) as title, sum(pv_count) as pv_sum, sum(uv_count) as uv_sum
-                from site_page_daily_stats
-                where stat_date >= ? and stat_date <= ? and is_demo = ?
-                  and route_type in ('ARTIFACT', 'ARTICLE', 'EXHIBIT')
-                group by route_type, target_slug
+                select s.route_type,
+                       s.target_slug,
+                       coalesce(
+                           nullif(trim(max(case s.route_type
+                               when 'ARTIFACT' then art.title
+                               when 'ARTICLE' then ar.title
+                               when 'EXHIBIT' then ex.title
+                               else null
+                           end)), ''),
+                           max(s.target_title)
+                       ) as title,
+                       sum(s.pv_count) as pv_sum,
+                       sum(s.uv_count) as uv_sum
+                from site_page_daily_stats s
+                left join artifacts art on s.route_type = 'ARTIFACT' and art.slug = s.target_slug and art.deleted_at is null
+                left join articles ar on s.route_type = 'ARTICLE' and ar.slug = s.target_slug and ar.deleted_at is null
+                left join exhibits_3d ex on s.route_type = 'EXHIBIT' and ex.slug = s.target_slug and ex.deleted_at is null
+                where s.stat_date >= ? and s.stat_date <= ? and s.is_demo = ?
+                  and s.route_type in ('ARTIFACT', 'ARTICLE', 'EXHIBIT')
+                  and (
+                      s.is_demo = 1
+                      or (s.route_type = 'ARTIFACT' and art.id is not null and art.status = 'PUBLISHED')
+                      or (s.route_type = 'ARTICLE' and ar.id is not null and ar.status = 'PUBLISHED')
+                      or (s.route_type = 'EXHIBIT' and ex.id is not null and ex.status = 'PUBLISHED')
+                  )
+                group by s.route_type, s.target_slug
                 order by pv_sum desc, uv_sum desc
                 limit 6
                 """, (rs, rowNum) -> {
@@ -383,7 +405,24 @@ public class AdminDashboardController {
                 + count("select count(*) from exhibits_3d where deleted_at is null and status='DRAFT'");
         long missingEn = count("select count(*) from artifacts where deleted_at is null and (title_en is null or trim(title_en)='' or summary_en is null or trim(summary_en)='')")
                 + count("select count(*) from articles where deleted_at is null and (title_en is null or trim(title_en)='' or summary_en is null or trim(summary_en)='')");
-        return new TodoCounts(pendingAppointments, paidOrders, lowStockProducts, drafts, missingEn);
+        long lowFutureSlotDays = countLowFutureSlotDays(LocalDate.now(clock));
+        return new TodoCounts(pendingAppointments, paidOrders, lowStockProducts, drafts, missingEn, lowFutureSlotDays);
+    }
+
+    private long countLowFutureSlotDays(LocalDate today) {
+        LocalDate end = today.plusDays(29);
+        Set<LocalDate> openDates = new HashSet<>(jdbc.query(
+                "select distinct visit_date from appointment_slots where visit_date>=? and visit_date<=? and status='OPEN'",
+                (rs, rowNum) -> rs.getObject("visit_date", LocalDate.class),
+                today, end));
+        long missing = 0;
+        for (int i = 0; i < 30; i++) {
+            LocalDate date = today.plusDays(i);
+            if (date.getDayOfWeek() != DayOfWeek.MONDAY && !openDates.contains(date)) {
+                missing++;
+            }
+        }
+        return missing;
     }
 
     private long count(String sql) {
@@ -416,7 +455,8 @@ public class AdminDashboardController {
     public record SalesPoint(LocalDate date, String salesAmount, long orderCount) {}
     public record TopContentItem(String routeType, String slug, String title, long pv, long uv) {}
     public record SlotTimeDist(String timeLabel, long visitors, double share) {}
-    public record TodoCounts(long pendingAppointments, long paidOrders, long lowStockProducts, long draftContents, long missingEnContents) {}
+    public record TodoCounts(long pendingAppointments, long paidOrders, long lowStockProducts, long draftContents,
+                             long missingEnContents, long lowFutureSlotDaysCount) {}
     public record DashboardKpis(
             long periodPv,
             long prevPeriodPv,

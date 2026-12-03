@@ -267,7 +267,7 @@ watchEffect(() => {
         <RouterLink to="/exhibits">{{ t.exhibits }}</RouterLink>
         <RouterLink to="/appointment">{{ t.appointment }}</RouterLink>
         <RouterLink to="/shop">{{ t.shop }}</RouterLink>
-        <RouterLink v-if="auth.isAdmin" to="/admin">{{ t.admin }}</RouterLink>
+        <RouterLink v-if="auth.isStaff" to="/admin">{{ t.admin }}</RouterLink>
       </nav>
 
       <div class="site-utilities">

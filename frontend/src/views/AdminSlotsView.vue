@@ -3,6 +3,7 @@ import '../styles/07-admin.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { apiGet, apiRequest } from '../lib/api'
+import { hasAdminAccess } from '../lib/adminRbac'
 import { useAuthStore } from '../stores/auth'
 import { refreshAdminNavCounts } from '../composables/useAdminNavCounts'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
@@ -184,7 +185,11 @@ const selectedDaySummary = computed<CalendarDaySummary | null>(() => {
   return days.find(d => d.visitDate === selectedDate.value) ?? days[0] ?? null
 })
 
+const canViewSlots = computed(() => hasAdminAccess(auth, ['ADMIN', 'RECEPTIONIST']))
+const canManageSlots = computed(() => hasAdminAccess(auth, ['ADMIN']))
+
 function isSlotEditable(slot: SlotView): boolean {
+  if (!canManageSlots.value) return false
   const nowDay = shanghaiToday()
   if (slot.visitDate > nowDay) return true
   if (slot.visitDate < nowDay) return false
@@ -193,17 +198,17 @@ function isSlotEditable(slot: SlotView): boolean {
 
 const dayCanGenerate = computed(() => {
   const day = selectedDaySummary.value
-  return Boolean(day && day.visitDate >= todayStr.value)
+  return canManageSlots.value && Boolean(day && day.visitDate >= todayStr.value)
 })
 
 const dayHasFutureOpen = computed(() => {
   const day = selectedDaySummary.value
-  return Boolean(day?.slots.some(s => s.status === 'OPEN' && isSlotEditable(s)))
+  return canManageSlots.value && Boolean(day?.slots.some(s => s.status === 'OPEN' && isSlotEditable(s)))
 })
 
 const dayHasFutureClosed = computed(() => {
   const day = selectedDaySummary.value
-  return Boolean(day?.slots.some(s => s.status === 'CLOSED' && isSlotEditable(s)))
+  return canManageSlots.value && Boolean(day?.slots.some(s => s.status === 'CLOSED' && isSlotEditable(s)))
 })
 
 function cellToneClass(day: CalendarDaySummary): string {
@@ -224,7 +229,7 @@ async function loadCalendar() {
   try {
     await auth.initialize()
     if (seq !== loadSeq) return
-    if (!auth.isAdmin) {
+    if (!canViewSlots.value) {
       await router.replace('/login')
       return
     }
@@ -546,23 +551,27 @@ onBeforeUnmount(() => {
 
 <template>
   <AdminShell
-    v-if="auth.isAdmin"
+    v-if="canViewSlots"
     title="排班与时段日历"
     description="按自然月直观统筹每日 4 场参观承载容量，支持单场调控、批量排班及一键临时闭馆。"
     section="slots"
   >
     <template #header-actions>
-      <button type="button" class="admin-text-button" data-testid="slots-open-batch-status" @click="openBatchStatusDrawer">
-        批量开关
-      </button>
-      <button type="button" class="admin-text-button" data-testid="slots-open-batch-generate" @click="openBatchGenerateDrawer">
-        批量排班
-      </button>
-      <button type="button" class="admin-primary-btn" data-testid="slots-open-create" @click="openCreateDrawer">
-        + 新建单场
-      </button>
+      <template v-if="canManageSlots">
+        <button type="button" class="admin-text-button" data-testid="slots-open-batch-status" @click="openBatchStatusDrawer">
+          批量开关
+        </button>
+        <button type="button" class="admin-text-button" data-testid="slots-open-batch-generate" @click="openBatchGenerateDrawer">
+          批量排班
+        </button>
+        <button type="button" class="admin-primary-btn" data-testid="slots-open-create" @click="openCreateDrawer">
+          + 新建单场
+        </button>
+      </template>
       <RouterLink class="admin-header-link" to="/admin/appointments">预约与核销 →</RouterLink>
     </template>
+
+    <InlineStatus v-if="!canManageSlots" message="当前为前厅只读排班视图；如需调容、增开或停用时段，请联系 ADMIN 管理员。" kind="info" />
 
     <InlineStatus :message="message" kind="success" />
     <InlineStatus :message="error" kind="error" />

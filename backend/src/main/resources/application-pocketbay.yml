@@ -4,9 +4,6 @@ spring:
     username: ${MUSEUM_DB_USERNAME:sa}
     password: ${MUSEUM_DB_PASSWORD:}
     driver-class-name: org.h2.Driver
-  jpa:
-    hibernate:
-      ddl-auto: none
   flyway:
     enabled: true
 
@@ -22,3 +19,7 @@ management:
   health:
     mail:
       enabled: false
+
+museum:
+  media:
+    upload-dir: ${MUSEUM_UPLOAD_DIR:${POCKETBAY_DATA_DIR:/data}/uploads}

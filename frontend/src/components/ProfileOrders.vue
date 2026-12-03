@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft, ArrowRight, RefreshLeft } from '@element-plus/icons-vue'
+import MuseumIcon from './MuseumIcon.vue'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'
 import { localizeProductName } from '../lib/contentLocale'
 import { fallbackProductCover } from '../lib/productPresentation'
@@ -112,7 +112,7 @@ function formatDeadline(value: string) {
         <p class="profile-record-count">{{ locale === 'en-US' ? `${total} orders` : `共 ${total} 条订单` }}</p>
       </div>
       <button class="profile-record-retry" type="button" :disabled="loading || payingId !== null" @click="load()" :aria-label="locale === 'en-US' ? 'Refresh store orders' : '刷新订单记录'">
-        <RefreshLeft aria-hidden="true" />
+        <MuseumIcon name="refresh-left" />
         <span>{{ locale === 'en-US' ? 'Refresh' : '刷新' }}</span>
       </button>
     </header>
@@ -153,9 +153,9 @@ function formatDeadline(value: string) {
     </div>
 
     <nav v-if="totalPages > 1" class="profile-record-pagination" :aria-label="locale === 'en-US' ? 'Order pages' : '订单记录分页'">
-      <button type="button" :disabled="page <= 1 || loading || payingId !== null" :aria-label="locale === 'en-US' ? 'Previous order page' : '上一页订单记录'" @click="load(page - 1)"><ArrowLeft aria-hidden="true" /></button>
+      <button type="button" :disabled="page <= 1 || loading || payingId !== null" :aria-label="locale === 'en-US' ? 'Previous order page' : '上一页订单记录'" @click="load(page - 1)"><MuseumIcon name="arrow-left" /></button>
       <span class="font-mono" aria-current="page">{{ page }} / {{ totalPages }}</span>
-      <button type="button" :disabled="page >= totalPages || loading || payingId !== null" :aria-label="locale === 'en-US' ? 'Next order page' : '下一页订单记录'" @click="load(page + 1)"><ArrowRight aria-hidden="true" /></button>
+      <button type="button" :disabled="page >= totalPages || loading || payingId !== null" :aria-label="locale === 'en-US' ? 'Next order page' : '下一页订单记录'" @click="load(page + 1)"><MuseumIcon name="arrow-right" /></button>
     </nav>
   </section>
 </template>

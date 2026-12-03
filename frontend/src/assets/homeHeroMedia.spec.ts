@@ -5,7 +5,11 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const root = process.cwd()
-const homeView = readFileSync(resolve(root, 'src/views/HomeView.vue'), 'utf8')
+const homeView = [
+  readFileSync(resolve(root, 'src/views/HomeView.vue'), 'utf8'),
+  readFileSync(resolve(root, 'src/components/home/HomeCuratedChapters.vue'), 'utf8'),
+  readFileSync(resolve(root, 'src/styles/routes/home.css'), 'utf8'),
+].join('\n')
 
 function readLossyWebpDimensions(file: string) {
   const bytes = readFileSync(file)

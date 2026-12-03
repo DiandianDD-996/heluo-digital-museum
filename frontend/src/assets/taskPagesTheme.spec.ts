@@ -1,11 +1,19 @@
 /// <reference types="node" />
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
-const adminCss = read('src/styles/07-admin.css')
+const adminEntryCss = read('src/styles/07-admin.css')
+const adminCss = [
+  adminEntryCss,
+  ...readdirSync(resolve(process.cwd(), 'src/styles/admin'))
+    .filter(file => file.endsWith('.css'))
+    .sort()
+    .map(file => read(`src/styles/admin/${file}`)),
+].join('\n')
+const adminSelect = read('src/components/AdminSelect.vue')
 const entry = read('src/main.ts')
 const login = read('src/views/LoginView.vue')
 const profile = read('src/views/ProfileView.vue')
@@ -32,11 +40,15 @@ describe('task pages and admin workspace theme contract (Heluo Editorial 2.0)', 
     expect(appointment).not.toContain('task-pages.css')
   })
 
-  it('keeps the admin workbench quiet, dense, flush and Element-Plus harmonized', () => {
+  it('keeps the admin workbench quiet, dense, flush and token-harmonized without Element Plus', () => {
+    expect(adminEntryCss).toContain("@import './admin/tokens-and-shell.css'")
     expect(adminCss).toContain('grid-template-columns: 240px minmax(0, 1fr)')
     expect(adminCss).toContain('height: 100dvh')
     expect(adminCss).toContain('font-variant-numeric: tabular-nums')
-    expect(adminCss).toContain('--el-color-primary: var(--accent-jade)')
+    expect(adminCss).toContain('--accent-jade:')
+    expect(adminCss).not.toContain('--el-')
+    expect(adminSelect).toContain('.admin-select__control')
+    expect(adminSelect).not.toMatch(/#[0-9a-f]{3,8}\b/i)
     expect(adminCss).not.toMatch(/#[0-9a-f]{3,8}\b/i)
     expect(adminCss).not.toContain('!important')
   })
