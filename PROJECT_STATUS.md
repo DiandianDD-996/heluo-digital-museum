@@ -2,9 +2,9 @@
 
 > 本文件只记录**当下状态、风险与下一步**（硬上限 150 行）。完整历史记录已归档至 [docs/archive/status-2026.md](docs/archive/status-2026.md)。
 
-## 当前总览（2026-11-29）
+## 当前总览（2026-12-03）
 
-正在分支 `codex/feat-production-hardening-v4` 按 [v2 生产级加固方案](docs/plans/2026-11-28-production-hardening-and-architecture-goal.md) 推进：Track 0、Track 1、Track 2、Track 3、Track 5.1、**Track 4（P2 架构整理包）** 及 **提交前审查修复（2 P1 + 1 P2）** 均已通过门禁验证。容器实际重建持久化（本地 Docker daemon 未运行）、公网正式入口预约（M01 / F-06）、PocketBay 宿主与真机（M03/M04/M08 / N-03）及 T5.2 外部人工签核项仍保持待签状态。
+PR #8 已合入 `main`（`f3a3b57`）；当前在分支 `codex/fix-ci-failures` 完成 GitHub Actions CI Run `#47121042885` 的 4 项失败根治（[CI 修复计划](docs/plans/2026-12-03-fix-ci-failures.md)），待用户确认提交并推送至远端触发 CI 复验绿灯。容器实际重建持久化（本地 Docker daemon 未运行）、公网正式入口预约（M01 / F-06）、PocketBay 宿主与真机（M03/M04/M08 / N-03）及 T5.2 外部人工签核项仍保持待签状态。
 
 | 模块 | 当前状态 | 说明 |
 | --- | --- | --- |
@@ -13,6 +13,8 @@
 | 洛笙 AI 向导 v2（可选扩展） | **v2.3 聊天抽屉便捷度与 365 天工具窗口已升级** | 支持 `Alt+L` / `Ctrl+/`、`420px ↔ 560px` 宽屏切换；[洛笙说明](docs/luosheng/README.md)、[ADR-010](docs/decisions/ADR-010-luosheng-v2-museum-agent.md) |
 
 ## 最近完成（2026-11-28～12-03）
+
+- **GitHub Actions CI 失败根治（2026-12-03，分支 `codex/fix-ci-failures`）**：针对 `main` 合并后 Run `#47121042885` 失败的 `backend`（13 Errors）与 `business-mysql`（11 Playwright 失败）完成 4 项修复：① [PocketBayGuideMetaInjectionTests.java](backend/src/test/java/com/heluo/museum/config/PocketBayGuideMetaInjectionTests.java)、[StaticResourceCacheConfigurationTests.java](backend/src/test/java/com/heluo/museum/config/StaticResourceCacheConfigurationTests.java) 与 [SiteIndexTests.java](backend/src/test/java/com/heluo/museum/content/SiteIndexTests.java) 显式隔离 `museum.media.upload-dir` 至 `${java.io.tmpdir}`，消除 Linux CI 对 `/data/uploads` 的无权写入报错；② [01-tokens.css](frontend/src/styles/01-tokens.css) 为 `Heluo Display Subset` 补充中文与排印标点 `unicode-range`，解决 320px + 200% 根字号下英文品牌被截断为 `He…`；③ [ThreeExhibitViewer.vue](frontend/src/components/ThreeExhibitViewer.vue) 为 `updateSpatialProjection` 引入布局缓存与相机投影指纹去重，并在单帧提交耗时 `> 80ms`（SwiftShader 软件 WebGL）时短暂让出主线程切片，消除开启空间标尺后的每帧重排风暴与点击超时；④ [bilingual-search.e2e.ts](frontend/e2e/bilingual-search.e2e.ts) 与 [mobile-remediation.e2e.ts](frontend/e2e/mobile-remediation.e2e.ts) 同步校验详情页主标题 `h1` 与 `.detail-edition-tag`。验证：后端 `mvn -B test` **139/139**、前端 `typecheck / vitest / build`（首屏 JS `78,235 / 81,638 B`、CSS `15,736 / 80,000 B`、WOFF2 `58,304 / 120,000 B`）与 `tsc -p e2e/tsconfig.json` 全绿，本地隔离环境定向 Playwright 复验原 11 个失败用例 **11/11 passed (25.9s)**。见 [CI 修复计划](docs/plans/2026-12-03-fix-ci-failures.md)。
 
 - **实测细节瑕疵专项修复（2026-12-03）**：① **悬浮入口避让**：[home.css](frontend/src/styles/routes/home.css) 移动端首屏营业时间拆行并留出左右 `56px` 安全区，[05-shell.css](frontend/src/styles/05-shell.css) 桌面端页脚底部栏在 `761px–1560px` 区间预留右侧安全内边距，消除“笙 / 问洛笙”遮挡；② **标题拆签与展框融合**：[ContentDetailView.vue](frontend/src/views/ContentDetailView.vue) 拆分末尾括号后缀为独立标签胶囊并启用 `text-wrap: balance`，[ArtifactLoupeStage.vue](frontend/src/components/ArtifactLoupeStage.vue)、[ContentDetailView.vue](frontend/src/views/ContentDetailView.vue) 与 [HomeCuratedChapters.vue](frontend/src/components/home/HomeCuratedChapters.vue) 为展品图叠加径向渐隐遮罩融入暗房展台，首页第三张石板卡改用 `cover` 局部纹理特写平衡三联卡视觉体量；③ **主标题人文衬线体**：基于开源 Noto Serif SC 实例化 `wght=600` 并抽取 202 字标题子集为 [heluo-display-semibold-subset.woff2](frontend/src/assets/fonts/heluo-display-semibold-subset.woff2)（`58,304 B`），接入 [01-tokens.css](frontend/src/styles/01-tokens.css) 并将 [bundle-budget.mjs](frontend/scripts/bundle-budget.mjs) 与 [BundleBudgetContract.spec.ts](frontend/src/test/BundleBudgetContract.spec.ts) 升级为 `<= 120,000 B` WOFF2 预算门禁；④ **移动端顶栏防透底**：[05-shell.css](frontend/src/styles/05-shell.css) 提升 `.site-header.is-scrolled` 不透明度至 `0.94–0.96` 并强化模糊隔离（注：PocketBay 跨域宿主水印与深色切角属外层宿主壳叠加，待迁出独立域名直出后根治）。验证：前端 `vue-tsc`、`vite build`（首屏 JS `78,235 / 81,638 B`、CSS `15,662 / 80,000 B`、WOFF2 `58,304 / 120,000 B`、R4 `5,001,307 / 6,000,000 B`）、`vitest` **90/90（474/474）** 全绿，Playwright `1440×900` 与 `390×844` 修改前后 6 组截图对比验收通过。
 
@@ -46,6 +48,6 @@
 
 ## 下一步
 
-1. 审阅分支 `codex/feat-production-hardening-v4` 全部改动（Track 1–4、5.1 与提交前审查 2 P1 + 1 P2 修复），确认后执行 `git commit` 与后续发布流程。
+1. 审阅分支 `codex/fix-ci-failures` 的 4 项 CI 修复改动，确认后执行 `git commit`、`git push` 并合入 `main` 复验 GitHub Actions 全绿。
 2. 在启动 Docker Desktop / 目标宿主机 Docker 引擎后，执行一次 `docker compose up -d --build` 与容器重建后 `/uploads/**` 原上传资源可读签收。
 3. 待外部人工签核项（T5.2）：陌生人手机正式入口预约分享、PocketBay `#329` 诊断或独立域名迁出、旧 `deploy-mailpit-1` 停用、实体真机与读屏、五人三分钟认知盲测。

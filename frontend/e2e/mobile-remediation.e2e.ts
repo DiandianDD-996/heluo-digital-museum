@@ -139,11 +139,17 @@ test('站内地址在刷新、分享和历史往返后保留页面与查询上�
   })
 
   const artifactTitle = await bronzeResult(page).locator('h3').innerText()
+  const artifactTitleMatch = artifactTitle.trim().match(/^(.+?)\s*[（(]([^）)]+)[）)]$/)
+  const expectedArtifactMainTitle = artifactTitleMatch ? artifactTitleMatch[1]!.trim() : artifactTitle.trim()
+  const expectedArtifactEditionTag = artifactTitleMatch ? artifactTitleMatch[2]!.trim() : ''
   await bronzeResult(page).tap()
   await expect(page).toHaveURL(/\/artifacts\/heluo-bronze-ding$/)
   await checkHistory(1)
   await checkAddress(async target => {
-    await expect(target.locator('.detail-page h1')).toHaveText(artifactTitle)
+    await expect(target.locator('.detail-page h1')).toHaveText(expectedArtifactMainTitle)
+    if (expectedArtifactEditionTag) {
+      await expect(target.locator('.detail-page .detail-edition-tag')).toHaveText(expectedArtifactEditionTag)
+    }
   })
 
   await page.locator('.mobile-tab-bar a[href="/appointment"]').tap()
