@@ -1191,6 +1191,8 @@ async function initialize() {
     observer.observe(container.value)
     const dockForResize = container.value.closest('.exhibit-scene')?.querySelector('.exhibit-dock')
     if (dockForResize) observer.observe(dockForResize)
+    window.addEventListener('resize', resize, { passive: true })
+    resources.add(() => window.removeEventListener('resize', resize))
     let canvasVisible = true
     let pageVisible = !document.hidden
     const syncRenderState = () => {

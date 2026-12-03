@@ -142,18 +142,27 @@ test('T3.1: 3D 微导览聚焦模式柔隐标尺并保证非导览态标尺 >=16
 
   // Verify 390x844 mobile viewport clearance as well
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.waitForTimeout(250)
-  const mobileBounds = await page.evaluate(() => {
-    const doc = document.documentElement
-    const dim = document.querySelector('[data-testid="three-dim-width"]')?.getBoundingClientRect()
-    const dock = document.querySelector('.exhibit-dock')?.getBoundingClientRect()
-    return {
-      overflowX: doc.scrollWidth > doc.clientWidth,
-      dimAboveDockGap: dim && dock ? dock.top - dim.bottom : 999,
-    }
-  })
-  expect(mobileBounds.overflowX).toBe(false)
-  expect(mobileBounds.dimAboveDockGap).toBeGreaterThanOrEqual(16)
+  await expect.poll(async () => {
+    return page.evaluate(() => {
+      const doc = document.documentElement
+      const dim = document.querySelector('[data-testid="three-dim-width"]')?.getBoundingClientRect()
+      const dock = document.querySelector('.exhibit-dock')?.getBoundingClientRect()
+      return {
+        overflowX: doc.scrollWidth > doc.clientWidth,
+        dimAboveDockGap: dim && dock ? dock.top - dim.bottom : 999,
+      }
+    })
+  }, { timeout: 10_000 }).toEqual(expect.objectContaining({
+    overflowX: false,
+    dimAboveDockGap: expect.any(Number),
+  }))
+  await expect.poll(async () => {
+    return page.evaluate(() => {
+      const dim = document.querySelector('[data-testid="three-dim-width"]')?.getBoundingClientRect()
+      const dock = document.querySelector('.exhibit-dock')?.getBoundingClientRect()
+      return dim && dock ? dock.top - dim.bottom : 999
+    })
+  }, { timeout: 10_000 }).toBeGreaterThanOrEqual(16)
 })
 
 test('后台 2.0 全链路：看板口径与周期切换、月历与 V33 核销码快核、媒体上传回读、+10 补货与订单 BOM CSV', async ({ page, request }) => {
