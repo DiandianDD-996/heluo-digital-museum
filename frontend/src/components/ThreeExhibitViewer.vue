@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { BufferGeometry, Group, Material, Mesh, PerspectiveCamera, Points, ShaderMaterial, Vector3 } from 'three'
+import type { BufferGeometry, Group, Material, Mesh, PerspectiveCamera, Points, ShaderMaterial, Texture, Vector3 } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 import { interpolateExhibitOrbitOffset, selectExhibitCameraDistanceScale, selectExhibitCanvasTouchAction, selectExhibitRenderProfile } from '../lib/exhibitInteraction'
-import { createWorldSamplingSurfaces } from '../lib/pointCloudGeometry'
+import { buildSurfaceSamplingExtras, createWorldSamplingSurfaces, sampleSurfacePointWithExtras } from '../lib/pointCloudGeometry'
+import { bakeProceduralMuseumDomeEnvironment, loadMuseumEnvironmentWithFallback, type CuratorialLightPreset } from '../lib/museumDomeEnvironment'
+import { createPlinthMaterialTextures } from '../lib/plinthMaterialTextures'
 import { createDisposalScope, runInTimeSlices, yieldToMainThread } from '../lib/exhibitLifecycle'
-import { POINT_COUNTS, createPointCloudPerformanceMonitor, selectPointCloudPalette, selectPointCloudPointSize, selectPointCloudQuality, type PointCloudQuality, type PointCloudTheme } from '../lib/pointCloudQuality'
+import { POINT_COUNTS, createPointCloudPerformanceMonitor, selectPointCloudMaterialTuning, selectPointCloudPalette, selectPointCloudPointSize, selectPointCloudQuality, type PointCloudQuality, type PointCloudTheme } from '../lib/pointCloudQuality'
 import { applyDeadZone, exponentialStep, readPointerMotionCapabilities, resolveExhibitPointerPolicy, selectEffectiveMotionTier, selectPointerMotionTier, type MotionTier } from '../lib/pointerMotion'
 import observationPathSource from '../lib/exhibit-data/heluoDingObservationPath.json'
 import { observedExhibitView, parseExhibitObservationPath, sampleExhibitObservationPath } from '../lib/exhibitCameraPath'
@@ -20,7 +22,14 @@ type PointCloudState = 'idle' | 'loading' | 'ready' | 'error'
 type OpacityMaterial = Material & { opacity: number; transparent: boolean; depthWrite: boolean }
 type PointCloudAnimationState = 'solid' | 'points-idle' | 'mode-transition' | 'fallback'
 type PointCloudTransition = { fromMix: number; toMix: number; fromGather: number; toGather: number; gatherArc: number; start: number; duration: number }
-type ObservationTransition = { fromCamera: Vector3; fromTarget: Vector3; fromFov: number; start: number; alignDuration: number }
+type ObservationTransition = {
+  fromCamera: Vector3
+  fromTarget: Vector3
+  fromFov: number
+  start: number
+  alignDuration: number
+  firedKeyframes: Set<0 | 1 | 2>
+}
 const observationPath = parseExhibitObservationPath(observationPathSource)
 
 const THREE_FIRST_FRAME_MARK = 'heluo-three-first-frame-ready'
@@ -35,7 +44,21 @@ const props = withDefaults(defineProps<{
   showSpatialGuide?: boolean
   tourFocusMode?: boolean
   activePart?: FocusPart | null
-}>(), { enablePointCloud: true, initialMode: 'solid', showSpatialGuide: false, tourFocusMode: false, activePart: null })
+  lightPreset?: CuratorialLightPreset
+  /** Smoothed audio low-band energy [0, 1]; modulates dust light-pool breathing by <= 8%. */
+  audioEnergy?: number
+  /** Optional external HDR environment URL; falls back silently to procedural museum dome. */
+  environmentHdrUrl?: string
+}>(), {
+  enablePointCloud: true,
+  initialMode: 'solid',
+  showSpatialGuide: false,
+  tourFocusMode: false,
+  activePart: null,
+  lightPreset: 'spotlight',
+  audioEnergy: 0,
+  environmentHdrUrl: undefined,
+})
 const emit = defineEmits<{
   (event: 'mode-change', value: DisplayMode): void
   (event: 'view-change', value: ViewName): void
@@ -46,6 +69,8 @@ const emit = defineEmits<{
   (event: 'user-interact'): void
   (event: 'observation-path-state', value: 'playing' | 'complete' | 'interrupted'): void
   (event: 'observation-direction', value: 'side' | 'back' | null): void
+  (event: 'observation-keyframe', payload: { id: 'side' | 'reveal' | 'back'; index: 0 | 1 | 2 }): void
+  (event: 'spatial-telemetry', payload: { azimuthRad: number; distanceNorm: number; angularSpeed: number }): void
 }>()
 
 interface ProjectedPin {
@@ -109,9 +134,35 @@ let restoreDampingAfterObservation = false
 let lastReportedView: ViewName | undefined
 let pointerInteractionRef: { pause: (duration?: number) => void } | undefined
 let changeMode: (mode: DisplayMode) => void = () => undefined
+let applyLightPresetRef: ((preset: CuratorialLightPreset) => void) | undefined
+let activeLightPreset: CuratorialLightPreset = props.lightPreset
 let quality: PointCloudQuality = 'medium'
 let activeMode: DisplayMode = props.initialMode
 let initializationVersion = 0
+
+const LIGHT_PRESET_RIG: Record<
+  CuratorialLightPreset,
+  {
+    light: { exposure: number; env: number; hemi: number; key: number; keyPos: [number, number, number]; keyAngle: number; fill: number; rim: number; rimPos: [number, number, number]; front: number }
+    dark: { exposure: number; env: number; hemi: number; key: number; keyPos: [number, number, number]; keyAngle: number; fill: number; rim: number; rimPos: [number, number, number]; front: number }
+  }
+> = {
+  daylight: {
+    light: { exposure: 1.08, env: 0.96, hemi: 1.48, key: 128, keyPos: [2.8, 8.2, 4.1], keyAngle: 0.56, fill: 6.4, rim: 6.6, rimPos: [0, 4.2, -4.6], front: 8.6 },
+    dark: { exposure: 1.12, env: 1.04, hemi: 1.24, key: 138, keyPos: [2.8, 8.0, 4.0], keyAngle: 0.54, fill: 6.8, rim: 8.8, rimPos: [0, 4.2, -4.5], front: 8.2 },
+  },
+  spotlight: {
+    light: { exposure: 1.06, env: 0.88, hemi: 1.08, key: 146, keyPos: [2.5, 7.6, 3.6], keyAngle: 0.46, fill: 4.8, rim: 8.4, rimPos: [0, 4.0, -4.3], front: 6.8 },
+    dark: { exposure: 1.1, env: 1.06, hemi: 0.92, key: 162, keyPos: [2.4, 7.4, 3.5], keyAngle: 0.44, fill: 5.4, rim: 12.4, rimPos: [-0.4, 3.9, -4.2], front: 7.4 },
+  },
+  raking: {
+    light: { exposure: 1.04, env: 0.78, hemi: 0.72, key: 168, keyPos: [6.4, 2.35, 1.9], keyAngle: 0.42, fill: 2.8, rim: 13.8, rimPos: [-3.2, 2.6, -4.0], front: 3.4 },
+    dark: { exposure: 1.08, env: 0.92, hemi: 0.58, key: 184, keyPos: [6.6, 2.15, 1.75], keyAngle: 0.4, fill: 3.1, rim: 17.5, rimPos: [-3.5, 2.5, -3.9], front: 3.6 },
+  },
+}
+
+const SPATIAL_TELEMETRY_INTERVAL_MS = 67 // <= 15 Hz
+const OBSERVATION_KEYFRAME_IDS: readonly ['side', 'reveal', 'back'] = ['side', 'reveal', 'back']
 
 const clamp = (value: number) => Math.min(Math.max(value, 0), 1)
 const easeOut = (value: number) => 1 - Math.pow(1 - clamp(value), 3)
@@ -268,6 +319,7 @@ function playObservationPath() {
   syncAutoRotateState()
   pointerInteractionRef?.pause(7000)
   if (!observationPath || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    emit('observation-keyframe', { id: 'back', index: 2 })
     setObservationView('back', false)
     emit('observation-path-state', 'complete')
     return
@@ -279,6 +331,7 @@ function playObservationPath() {
     fromFov: cameraRef.fov,
     start: performance.now(),
     alignDuration: 420,
+    firedKeyframes: new Set<0 | 1 | 2>(),
   }
   restoreDampingAfterObservation = controlsRef.enableDamping
   controlsRef.enableDamping = false
@@ -306,7 +359,15 @@ function setObservationView(poseId: 'side' | 'back', animated = true) {
   emit('view-change', view)
 }
 function setMode(mode: DisplayMode) { cancelCameraMotion(); changeMode(mode) }
-defineExpose({ rotate, zoomIn, zoomOut, resetView, setView, focusPart, setMode, playObservationPath, cancelObservationPath, setObservationView })
+function setLightPreset(preset: CuratorialLightPreset) {
+  if (preset !== 'daylight' && preset !== 'spotlight' && preset !== 'raking') return
+  activeLightPreset = preset
+  applyLightPresetRef?.(preset)
+}
+watch(() => props.lightPreset, (next) => {
+  if (next && next !== activeLightPreset) setLightPreset(next)
+})
+defineExpose({ rotate, zoomIn, zoomOut, resetView, setView, focusPart, setMode, playObservationPath, cancelObservationPath, setObservationView, setLightPreset })
 
 async function initialize() {
   const version = ++initializationVersion
@@ -330,6 +391,7 @@ async function initialize() {
       syncSpatialCageVisibility = undefined
       updateSpatialProjection = undefined
       invalidateSpatialProjection = undefined
+      applyLightPresetRef = undefined
       changeMode = () => undefined
       cleanup = undefined
     }
@@ -366,12 +428,11 @@ async function initialize() {
   }
 
   try {
-    const [THREE, loaderModule, controlsModule, meshoptModule, environmentModule] = await Promise.all([
+    const [THREE, loaderModule, controlsModule, meshoptModule] = await Promise.all([
       import('three'),
       import('three/examples/jsm/loaders/GLTFLoader.js'),
       import('three/examples/jsm/controls/OrbitControls.js'),
       import('three/examples/jsm/libs/meshopt_decoder.module.js'),
-      import('three/examples/jsm/environments/RoomEnvironment.js'),
     ])
     if (version !== initializationVersion || !container.value) return
     const softwareRenderer = isSoftwareWebGLRenderer()
@@ -415,27 +476,52 @@ async function initialize() {
     resources.add(() => renderer.domElement.removeEventListener('webglcontextlost', onContextLost))
     renderer.setPixelRatio(softwareRenderer ? 1 : Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    // A museum object needs stable material values rather than an HDR-like bloom.
-    // NoToneMapping prevents the light gallery from washing the bronze out on refresh.
-    renderer.toneMapping = THREE.NoToneMapping
-    renderer.toneMappingExposure = 1
+    // AgX preserves specular roll-off on burnished bronze and prevents taotie grooves
+    // from clipping into flat highlights or crushing into muddy silhouettes.
+    renderer.toneMapping = THREE.AgXToneMapping
+    renderer.toneMappingExposure = LIGHT_PRESET_RIG[activeLightPreset][sceneTheme].exposure
     renderer.shadowMap.enabled = renderProfile.shadows
     renderer.shadowMap.type = THREE.PCFShadowMap
     container.value.appendChild(renderer.domElement)
-    // Metallic GLB materials need an environment to reflect.  Without this, aged bronze
-    // becomes almost black in the otherwise dark digital hall and reads as plastic.
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    const releasePmrem = resources.add(() => pmrem.dispose())
-    // Keep the moon-white room controlled, but give aged bronze enough
-    // reflection to reveal its relief and patina instead of reading as black.
-    const room = new environmentModule.RoomEnvironment()
-    const releaseRoom = resources.add(() => room.dispose())
-    const environmentTarget = pmrem.fromScene(room, .04)
-    resources.add(() => environmentTarget.dispose())
-    scene.environment = environmentTarget.texture
-    scene.environmentIntensity = .82
-    releasePmrem()
-    releaseRoom()
+    host!.dataset.toneMapping = 'agx'
+    host!.dataset.lightPreset = activeLightPreset
+
+    // Pure-code procedural museum darkroom dome PMREM (0 B external asset).
+    // If an external HDR URL is provided, upgrade asynchronously with silent fallback.
+    let activeEnvHandle: { texture: Texture; intensity: number; source: 'procedural' | 'hdr'; dispose: () => void } | undefined
+    const envAbortController = new AbortController()
+    resources.add(() => envAbortController.abort())
+    const swapEnvironment = (next: { texture: Texture; intensity: number; source: 'procedural' | 'hdr'; dispose: () => void }) => {
+      if (disposed || version !== initializationVersion) {
+        next.dispose()
+        return
+      }
+      const prev = activeEnvHandle
+      activeEnvHandle = next
+      scene.environment = next.texture
+      scene.environmentIntensity = next.intensity
+      if (host) host.dataset.environmentSource = next.source
+      prev?.dispose()
+    }
+    resources.add(() => {
+      // Keep `aColor` sampling safe against repeated `load` calls, and release dust/cloud cleanly.
+      const prevEnv = activeEnvHandle
+      activeEnvHandle = undefined
+      prevEnv?.dispose()
+      scene.environment = null
+    })
+    swapEnvironment(bakeProceduralMuseumDomeEnvironment(THREE, renderer, activeLightPreset, sceneTheme))
+    if (props.environmentHdrUrl) {
+      void loadMuseumEnvironmentWithFallback(THREE, renderer, {
+        preset: activeLightPreset,
+        theme: sceneTheme,
+        hdrUrl: props.environmentHdrUrl,
+        signal: envAbortController.signal,
+      }).then((env) => {
+        if (env.source === 'hdr') swapEnvironment(env)
+        else env.dispose()
+      }).catch(() => undefined)
+    }
 
     const controls = new controlsModule.OrbitControls(camera, renderer.domElement)
     resources.add(() => controls.dispose())
@@ -608,18 +694,50 @@ async function initialize() {
     floor.rotation.x = -Math.PI / 2
     floor.receiveShadow = renderProfile.shadows
     scene.add(floor)
-    // Matte dark-slate / basalt plinth layers anchor the vessel without competing
-    // with the aged bronze reliefs. The thin brass ring is the sole bright accent.
-    const baseMaterial = new THREE.MeshStandardMaterial({ color: '#6e685f', roughness: .94, metalness: 0 })
+    // Matte dark-slate / basalt plinth layers with deterministic 256×256 mineral
+    // micro-texture and a single-quad tripod contact AO decal (+1 Draw Call) so
+    // the vessel stays physically grounded even when real-time shadows are off.
+    const plinthTextures = createPlinthMaterialTextures(THREE, { size: 256 })
+    resources.add(() => plinthTextures.dispose())
+    const baseMaterial = new THREE.MeshStandardMaterial({
+      color: '#6e685f',
+      roughness: 1,
+      roughnessMap: plinthTextures.roughnessMap,
+      bumpMap: plinthTextures.bumpMap,
+      bumpScale: 0.014,
+      metalness: 0.02,
+    })
     const base = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.28, .32, renderProfile.baseSegments), baseMaterial)
     base.position.y = .21
     base.receiveShadow = renderProfile.shadows
     scene.add(base)
-    const topMaterial = new THREE.MeshStandardMaterial({ color: '#847d72', roughness: .92, metalness: 0 })
+    const topMaterial = new THREE.MeshStandardMaterial({
+      color: '#847d72',
+      roughness: 1,
+      roughnessMap: plinthTextures.roughnessMap,
+      bumpMap: plinthTextures.bumpMap,
+      bumpScale: 0.012,
+      metalness: 0.02,
+    })
     const top = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.96, .19, renderProfile.baseSegments), topMaterial)
     top.position.y = .44
     top.receiveShadow = renderProfile.shadows
     scene.add(top)
+    // Single-quad tripod Contact AO overlay resting flush on the plinth top (y = 0.536)
+    const contactAoMaterial = new THREE.MeshBasicMaterial({
+      map: plinthTextures.contactAoMap,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+    const contactAoPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.35, 3.35), contactAoMaterial)
+    contactAoPlane.name = 'plinth-contact-ao'
+    contactAoPlane.rotation.x = -Math.PI / 2
+    contactAoPlane.position.y = 0.536
+    scene.add(contactAoPlane)
     const pedestalTrimMaterial = new THREE.MeshStandardMaterial({ color: '#5a564f', roughness: .92, metalness: .06 })
     const pedestalTrim = new THREE.Mesh(
       new THREE.TorusGeometry(1.8, .009, 8, renderProfile.trimSegments),
@@ -653,23 +771,39 @@ async function initialize() {
     syncStageTheme = () => {
       const darkStage = sceneTheme === 'dark'
       const lightPointCloud = !darkStage && activeMode === 'points'
+      const rig = LIGHT_PRESET_RIG[activeLightPreset][sceneTheme]
       floorMaterial.color.set(darkStage ? '#0e1217' : lightPointCloud ? '#232933' : '#b8b6b0')
       floorMaterial.opacity = darkStage ? .24 : lightPointCloud ? .22 : .1
-      baseMaterial.color.set(darkStage ? '#11161d' : lightPointCloud ? '#1d232c' : '#656970')
-      topMaterial.color.set(darkStage ? '#161c24' : lightPointCloud ? '#222832' : '#7b8087')
-      pedestalTrimMaterial.color.set(darkStage ? '#8f7b5e' : lightPointCloud ? '#9a8460' : '#5a564f')
+      baseMaterial.color.set(darkStage ? '#141a22' : lightPointCloud ? '#1d232c' : '#656970')
+      topMaterial.color.set(darkStage ? '#1b222c' : lightPointCloud ? '#222832' : '#7b8087')
+      contactAoMaterial.opacity = darkStage ? .72 : lightPointCloud ? .66 : .50
+      pedestalTrimMaterial.color.set(darkStage ? '#9c8563' : lightPointCloud ? '#9a8460' : '#6b604e')
       floorRingMaterials.forEach((material, index) => {
         material.color.set(darkStage ? '#86a89c' : lightPointCloud ? '#9ab0a6' : '#8d887e')
         material.opacity = darkStage || lightPointCloud ? .18 - index * .035 : .08 - index * .02
       })
       riverMaterial.color.set(darkStage ? '#d8b46e' : lightPointCloud ? '#d8b672' : '#b79d70')
       riverMaterial.opacity = darkStage ? .16 : lightPointCloud ? .18 : .1
-      scene.environmentIntensity = darkStage ? 1.12 : lightPointCloud ? .72 : .84
-      hemi.intensity = darkStage ? 1.22 : lightPointCloud ? .96 : 1.32
-      key.intensity = darkStage ? 186 : lightPointCloud ? 122 : 156
-      fill.intensity = darkStage ? 7.8 : lightPointCloud ? 5.0 : 5.6
-      rim.intensity = darkStage ? 13 : lightPointCloud ? 9.5 : 7.2
-      front.intensity = darkStage ? 10.2 : lightPointCloud ? 6.0 : 7.8
+      renderer.toneMappingExposure = rig.exposure
+      scene.environmentIntensity = lightPointCloud ? rig.env * .72 : rig.env
+      hemi.intensity = lightPointCloud ? rig.hemi * .78 : rig.hemi
+      key.intensity = lightPointCloud ? rig.key * .76 : rig.key
+      key.position.set(...rig.keyPos)
+      key.angle = rig.keyAngle
+      fill.intensity = lightPointCloud ? rig.fill * .82 : rig.fill
+      rim.intensity = lightPointCloud ? rig.rim * .88 : rig.rim
+      rim.position.set(...rig.rimPos)
+      front.intensity = lightPointCloud ? rig.front * .76 : rig.front
+      if (host) host.dataset.lightPreset = activeLightPreset
+    }
+    applyLightPresetRef = (preset) => {
+      activeLightPreset = preset
+      try {
+        swapEnvironment(bakeProceduralMuseumDomeEnvironment(THREE, renderer, activeLightPreset, sceneTheme))
+      } catch {
+        // Keep existing environment if baking is unavailable
+      }
+      syncStageTheme?.()
     }
     syncStageTheme()
 
@@ -685,6 +819,7 @@ async function initialize() {
       if (dustMaterial) dustMaterial.uniforms.uLightTheme.value = sceneTheme === 'light' ? 1 : 0
       if (!cloudMaterial) return
       const palette = selectPointCloudPalette(quality, sceneTheme)
+      const tuning = selectPointCloudMaterialTuning(quality, sceneTheme)
       cloudMaterial.uniforms.uJade.value.set(...palette.jade)
       cloudMaterial.uniforms.uCopper.value.set(...palette.copper)
       cloudMaterial.uniforms.uCopperBase.value = palette.copperBase
@@ -692,6 +827,9 @@ async function initialize() {
       cloudMaterial.uniforms.uPointOpacity.value = palette.opacity
       cloudMaterial.uniforms.uPointSize.value = selectPointCloudPointSize(quality, sceneTheme)
       cloudMaterial.uniforms.uLightTheme.value = sceneTheme === 'light' ? 1 : 0
+      cloudMaterial.uniforms.uAlbedoMix.value = tuning.albedoMix
+      cloudMaterial.uniforms.uCurvatureGold.value = tuning.curvatureGoldStrength
+      cloudMaterial.uniforms.uCurvatureThreshold.value = tuning.curvatureThreshold
     }
     let artifact: Group | undefined
     let dust: Points | undefined
@@ -848,6 +986,7 @@ async function initialize() {
       const dustMat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
+        toneMapped: false,
         blending: THREE.AdditiveBlending,
         uniforms: {
           uTime: { value: 0 },
@@ -855,9 +994,10 @@ async function initialize() {
           uPixelRatio: { value: Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2) },
           uReducedMotion: { value: reducedMotion ? 1 : 0 },
           uLightTheme: { value: sceneTheme === 'light' ? 1 : 0 },
+          uAudioEnergy: { value: 0 },
         },
-        vertexShader: `attribute float aSeed; attribute float aLayer; uniform float uTime; uniform float uPixelRatio; uniform float uReducedMotion; varying float vSeed; varying float vLayer; varying float vRadial; void main(){vec3 p=position; float motion=1.0-uReducedMotion; float r=length(p.xz); if(aLayer>0.5){float wave=sin(uTime*0.85-r*2.6+aSeed*6.283)*0.016*motion; p.y+=wave;}else{p.y+=sin(uTime*0.55+aSeed*19.0)*0.07*motion; p.x+=cos(uTime*0.38+aSeed*13.0)*0.05*motion;} vec4 mv=modelViewMatrix*vec4(p,1.0); float baseSize=mix(2.6+aSeed*2.2, 2.2+aSeed*2.8, aLayer); gl_PointSize=clamp(baseSize*uPixelRatio*(5.4/-mv.z),1.4,8.5); gl_Position=projectionMatrix*mv; vSeed=aSeed; vLayer=aLayer; vRadial=r;}`,
-        fragmentShader: `uniform float uTime; uniform float uOpacity; uniform float uLightTheme; varying float vSeed; varying float vLayer; varying float vRadial; void main(){float d=length(gl_PointCoord-vec2(0.5)); if(d>0.5)discard; float glow=exp(-d*d*11.5); float twinkle=0.74+0.26*sin(uTime*1.4+vSeed*31.0); vec3 gold=vec3(0.98,0.85,0.54); vec3 patina=vec3(0.42,0.78,0.68); vec3 silver=vec3(0.95,0.97,1.0); float ringFade=1.0-smoothstep(0.65,2.75,vRadial); vec3 col=mix(mix(gold,silver,0.30*vSeed), mix(gold,patina,smoothstep(0.9,2.3,vRadial)*0.72), vLayer); float layerWeight=mix(0.46, 0.24+0.68*ringFade, vLayer); float alpha=glow*twinkle*layerWeight*uOpacity*mix(1.0,0.62,uLightTheme); if(alpha<0.008)discard; gl_FragColor=vec4(col,alpha);}`,
+        vertexShader: `attribute float aSeed; attribute float aLayer; uniform float uTime; uniform float uPixelRatio; uniform float uReducedMotion; uniform float uAudioEnergy; varying float vSeed; varying float vLayer; varying float vRadial; void main(){vec3 p=position; float motion=1.0-uReducedMotion; float audioLift=clamp(uAudioEnergy,0.0,1.0)*motion; float r=length(p.xz); if(aLayer>0.5){float wave=sin(uTime*0.85-r*2.6+aSeed*6.283)*(0.016*(1.0+0.08*audioLift))*motion; p.y+=wave;}else{p.y+=sin(uTime*0.55+aSeed*19.0)*(0.07*(1.0+0.08*audioLift))*motion; p.x+=cos(uTime*0.38+aSeed*13.0)*0.05*motion;} vec4 mv=modelViewMatrix*vec4(p,1.0); float baseSize=mix(2.6+aSeed*2.2, 2.2+aSeed*2.8, aLayer); gl_PointSize=clamp(baseSize*uPixelRatio*(5.4/-mv.z)*(1.0+0.04*audioLift),1.4,8.5); gl_Position=projectionMatrix*mv; vSeed=aSeed; vLayer=aLayer; vRadial=r;}`,
+        fragmentShader: `uniform float uTime; uniform float uOpacity; uniform float uLightTheme; uniform float uReducedMotion; uniform float uAudioEnergy; varying float vSeed; varying float vLayer; varying float vRadial; void main(){float d=length(gl_PointCoord-vec2(0.5)); if(d>0.5)discard; float glow=exp(-d*d*11.5); float twinkle=0.74+0.26*sin(uTime*1.4+vSeed*31.0); float audioBoost=1.0+0.08*clamp(uAudioEnergy,0.0,1.0)*(1.0-uReducedMotion); vec3 gold=vec3(0.98,0.85,0.54); vec3 patina=vec3(0.42,0.78,0.68); vec3 silver=vec3(0.95,0.97,1.0); float ringFade=1.0-smoothstep(0.65,2.75,vRadial); vec3 col=mix(mix(gold,silver,0.30*vSeed), mix(gold,patina,smoothstep(0.9,2.3,vRadial)*0.72), vLayer); float layerWeight=mix(0.46, 0.24+0.68*ringFade, vLayer); float alpha=glow*twinkle*layerWeight*uOpacity*audioBoost*mix(1.0,0.62,uLightTheme); if(alpha<0.008)discard; gl_FragColor=vec4(col,alpha);}`,
       })
       dustMaterial = dustMat
       resources.add(() => { if (!releasedResources.has(geometry)) { releasedResources.add(geometry); geometry.dispose() } })
@@ -868,11 +1008,47 @@ async function initialize() {
       scene.add(dust)
     }
 
+    const sampleTexturePixels = (
+      texture: Texture | null | undefined,
+      maxDim = 512,
+    ): { data: Uint8ClampedArray; width: number; height: number } | null => {
+      if (!texture || !('image' in texture) || !texture.image) return null
+      const image = texture.image as { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number }
+      const rawW = Number(image.naturalWidth || image.width || 0)
+      const rawH = Number(image.naturalHeight || image.height || 0)
+      if (!rawW || !rawH) return null
+      const scale = Math.min(1, maxDim / Math.max(rawW, rawH))
+      const width = Math.max(1, Math.round(rawW * scale))
+      const height = Math.max(1, Math.round(rawH * scale))
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        if (!ctx || typeof ctx.drawImage !== 'function' || typeof ctx.getImageData !== 'function') return null
+        ctx.drawImage(texture.image as CanvasImageSource, 0, 0, width, height)
+        const imageData = ctx.getImageData(0, 0, width, height)
+        return { data: imageData.data, width, height }
+      } catch {
+        return null
+      }
+    }
+
     const createCloud = async (model: Group, signal: AbortSignal) => {
       signal.throwIfAborted()
       if (disposed || version !== initializationVersion) return
       const palette = selectPointCloudPalette(quality, sceneTheme)
-      const surfaces: Array<{ geometry: BufferGeometry; color: import('three').Color; area: number }> = []
+      const tuning = selectPointCloudMaterialTuning(quality, sceneTheme)
+      const allowAlbedoSampling = quality !== 'mobile' && quality !== 'fallback'
+      const surfaces: Array<{
+        geometry: BufferGeometry
+        color: import('three').Color
+        area: number
+        hasUv: boolean
+        pixelMap: { data: Uint8ClampedArray; width: number; height: number } | null
+        flipY: boolean
+      }> = []
+      const sampledPixelCache = new Map<unknown, { data: Uint8ClampedArray; width: number; height: number } | null>()
       model.updateMatrixWorld(true)
       const meshes: Mesh[] = []
       model.traverse((object) => {
@@ -880,7 +1056,14 @@ async function initialize() {
         if (mesh.isMesh && mesh.visible) meshes.push(mesh)
       })
       const count = POINT_COUNTS[quality === 'fallback' ? 'mobile' : quality]
-      const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), origins = new Float32Array(count * 3), colors = new Float32Array(count * 3), seeds = new Float32Array(count), regions = new Float32Array(count), phases = new Float32Array(count)
+      const positions = new Float32Array(count * 3)
+      const normals = new Float32Array(count * 3)
+      const origins = new Float32Array(count * 3)
+      const colors = new Float32Array(count * 3)
+      const curvatures = new Float32Array(count)
+      const seeds = new Float32Array(count)
+      const regions = new Float32Array(count)
+      const phases = new Float32Array(count)
       const bounds = new THREE.Box3().setFromObject(model)
       artifactGroundY = bounds.min.y
       const height = Math.max(bounds.max.y - bounds.min.y, .001)
@@ -890,6 +1073,7 @@ async function initialize() {
       }
       const sampled = new THREE.Vector3()
       const sampledNormal = new THREE.Vector3()
+      const sampledUv = { x: 0, y: 0 }
       const direction = new THREE.Vector3()
       let cursor = 0
       try {
@@ -897,7 +1081,16 @@ async function initialize() {
           const chunks = await createWorldSamplingSurfaces(mesh.geometry, mesh.matrixWorld, THREE, signal)
           const rawMaterial = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
           const color = rawMaterial && 'color' in rawMaterial && rawMaterial.color instanceof THREE.Color ? rawMaterial.color.clone() : new THREE.Color('#5b6b58')
-          chunks.forEach((chunk) => surfaces.push({ ...chunk, color }))
+          const baseMap = allowAlbedoSampling && rawMaterial && 'map' in rawMaterial ? (rawMaterial.map as Texture | null | undefined) : null
+          let pixelMap: { data: Uint8ClampedArray; width: number; height: number } | null = null
+          if (baseMap) {
+            if (!sampledPixelCache.has(baseMap)) {
+              sampledPixelCache.set(baseMap, sampleTexturePixels(baseMap, 512))
+            }
+            pixelMap = sampledPixelCache.get(baseMap) ?? null
+          }
+          const flipY = baseMap ? baseMap.flipY !== false : true
+          chunks.forEach((chunk) => surfaces.push({ ...chunk, color, pixelMap, flipY }))
         }
         const totalArea = surfaces.reduce((total, surface) => total + surface.area, 0)
         if (totalArea <= 0) throw new Error('The model has no sampleable surface')
@@ -907,14 +1100,68 @@ async function initialize() {
           const allocation = Math.round(count * accumulatedArea / totalArea) - cursor
           if (allocation <= 0) continue
           await yieldToMainThread(signal)
-          // Reuse a real material; Mesh's default constructor allocates a new one.
+          // Keep MeshSurfaceSampler initialized for compatibility with sampling-cost metrics & mocks,
+          // and use O(log T) area-CDF extras whenever UV/curvature attributes are populated.
           const samplingMesh = new THREE.Mesh(surface.geometry, floorMaterial)
           const sampler = new MeshSurfaceSampler(samplingMesh).build()
+          const extras = buildSurfaceSamplingExtras(surface.geometry, THREE)
+          const sampledUvTmp = { x: 0, y: 0 }
+          const unusedPos = new THREE.Vector3()
+          const unusedNormal = new THREE.Vector3()
           await runInTimeSlices(allocation, () => {
             sampledNormal.set(0, 1, 0)
-            sampler.sample(sampled, sampledNormal)
+            let pointCurvature = 0
+            if (extras && surface.pixelMap && surface.hasUv) {
+              pointCurvature = sampleSurfacePointWithExtras(
+                surface.geometry,
+                extras,
+                deterministic(cursor, 7 + surfaceIndex),
+                deterministic(cursor, 19),
+                deterministic(cursor, 37),
+                sampled,
+                sampledNormal,
+                sampledUv,
+              )
+            } else {
+              sampler.sample(sampled, sampledNormal)
+              if (extras) {
+                pointCurvature = sampleSurfacePointWithExtras(
+                  surface.geometry,
+                  extras,
+                  deterministic(cursor, 7 + surfaceIndex),
+                  deterministic(cursor, 19),
+                  deterministic(cursor, 37),
+                  unusedPos,
+                  unusedNormal,
+                  sampledUvTmp,
+                )
+                sampledUv.x = sampledUvTmp.x
+                sampledUv.y = sampledUvTmp.y
+              }
+            }
             if (sampledNormal.lengthSq() > 1e-6) sampledNormal.normalize()
             else sampledNormal.set(0, 1, 0)
+
+            // Decode GLB baseColor albedo texture into aColor when available (sRGB -> linear approximation)
+            let colR = surface.color.r
+            let colG = surface.color.g
+            let colB = surface.color.b
+            if (surface.pixelMap && surface.hasUv) {
+              const uWrap = ((sampledUv.x % 1) + 1) % 1
+              const vRaw = ((sampledUv.y % 1) + 1) % 1
+              const vWrap = surface.flipY ? 1 - vRaw : vRaw
+              const px = Math.min(surface.pixelMap.width - 1, Math.floor(uWrap * surface.pixelMap.width))
+              const py = Math.min(surface.pixelMap.height - 1, Math.floor(vWrap * surface.pixelMap.height))
+              const pIdx = (py * surface.pixelMap.width + px) * 4
+              const sr = (surface.pixelMap.data[pIdx] ?? 0) / 255
+              const sg = (surface.pixelMap.data[pIdx + 1] ?? 0) / 255
+              const sb = (surface.pixelMap.data[pIdx + 2] ?? 0) / 255
+              // Convert sRGB pixel into scene-linear color modulated by material tint
+              colR = Math.pow(sr, 2.2) * surface.color.r
+              colG = Math.pow(sg, 2.2) * surface.color.g
+              colB = Math.pow(sb, 2.2) * surface.color.b
+            }
+
             // A coprime permutation keeps lower draw ranges representative of all meshes.
             const sampleIndex = cursor * 7919 % count
             const seed = deterministic(cursor, surfaceIndex + 1), theta = seed * Math.PI * 2 + cursor * .618, travel = 1.6 + deterministic(cursor, 29) * 2.65, offset = sampleIndex * 3
@@ -922,7 +1169,9 @@ async function initialize() {
             positions[offset] = sampled.x; positions[offset + 1] = sampled.y; positions[offset + 2] = sampled.z
             normals[offset] = sampledNormal.x; normals[offset + 1] = sampledNormal.y; normals[offset + 2] = sampledNormal.z
             origins[offset] = sampled.x * .32 + direction.x * travel; origins[offset + 1] = sampled.y * .42 + direction.y * travel + .8; origins[offset + 2] = sampled.z * .32 + direction.z * travel
-            colors[offset] = surface.color.r; colors[offset + 1] = surface.color.g; colors[offset + 2] = surface.color.b; seeds[sampleIndex] = seed
+            colors[offset] = colR; colors[offset + 1] = colG; colors[offset + 2] = colB
+            curvatures[sampleIndex] = pointCurvature
+            seeds[sampleIndex] = seed
             regions[sampleIndex] = Math.min(5, Math.max(0, Math.floor(((sampled.y - bounds.min.y) / height) * 6)))
             phases[sampleIndex] = deterministic(cursor, 47) * .28
             cursor += 1
@@ -934,11 +1183,41 @@ async function initialize() {
       signal.throwIfAborted()
       const geometry = new THREE.BufferGeometry()
       resources.add(() => { if (!releasedResources.has(geometry)) { releasedResources.add(geometry); geometry.dispose() } })
-      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geometry.setAttribute('aNormal', new THREE.BufferAttribute(normals, 3)); geometry.setAttribute('aOrigin', new THREE.BufferAttribute(origins, 3)); geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3)); geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1)); geometry.setAttribute('aRegion', new THREE.BufferAttribute(regions, 1)); geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1))
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+      geometry.setAttribute('aNormal', new THREE.BufferAttribute(normals, 3))
+      geometry.setAttribute('aOrigin', new THREE.BufferAttribute(origins, 3))
+      geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3))
+      geometry.setAttribute('aCurvature', new THREE.BufferAttribute(curvatures, 1))
+      geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1))
+      geometry.setAttribute('aRegion', new THREE.BufferAttribute(regions, 1))
+      geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1))
       cloudMaterial = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: true,
-        uniforms: { uProgress: { value: 1 }, uOpacity: { value: 0 }, uTime: { value: 0 }, uPulse: { value: 0 }, uTransition: { value: 0 }, uReducedMotion: { value: reducedMotion ? 1 : 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2) }, uPointSize: { value: selectPointCloudPointSize(quality, sceneTheme) }, uLightTheme: { value: sceneTheme === 'light' ? 1 : 0 }, uJade: { value: new THREE.Vector3(...palette.jade) }, uCopper: { value: new THREE.Vector3(...palette.copper) }, uCopperBase: { value: palette.copperBase }, uCopperRange: { value: palette.copperRange }, uPointOpacity: { value: palette.opacity }, uPointer: { value: new THREE.Vector2() }, uPointerStrength: { value: 0 }, uPointerRadius: { value: .9 } },
-        vertexShader: `attribute vec3 aNormal; attribute vec3 aOrigin; attribute vec3 aColor; attribute float aSeed; attribute float aRegion; attribute float aPhase; uniform float uProgress; uniform float uTime; uniform float uReducedMotion; uniform float uPixelRatio; uniform float uPointSize; uniform float uLightTheme; uniform vec3 uJade; uniform vec3 uCopper; uniform float uCopperBase; uniform float uCopperRange; uniform vec2 uPointer; uniform float uPointerStrength; uniform float uPointerRadius; varying vec3 vColor; varying float vSeed; varying float vMetalSpec; void main(){float gathered=smoothstep(0.0,1.0,uProgress); float phase=aPhase+aRegion*.035; float motion=1.0-uReducedMotion; float swirl=(1.0-gathered)*(1.18+aPhase*2.15)*motion; float cs=cos(swirl); float sn=sin(swirl); vec3 swirledOrigin=vec3(aOrigin.x*cs-aOrigin.z*sn, aOrigin.y, aOrigin.x*sn+aOrigin.z*cs); vec3 drift=vec3(sin(uTime*.85+aSeed*31.0+phase),cos(uTime*.72+aSeed*19.0+phase),sin(uTime*.64+aSeed*47.0+phase))*(1.0-gathered)*.12*motion; vec3 breath=aNormal*(sin(uTime*1.12+aSeed*19.0+aRegion*0.62)*0.011*gathered*motion); vec3 basePosition=mix(swirledOrigin,position,gathered)+drift+breath; float pointerDistance=distance(basePosition.xy,uPointer); float pointerInfluence=(1.0-smoothstep(0.0,uPointerRadius,pointerDistance))*uPointerStrength*motion; vec2 pointerDirection=normalize(basePosition.xy-uPointer+vec2(.0001)); basePosition.xy+=pointerDirection*pointerInfluence*.028; vec4 mvPosition=modelViewMatrix*vec4(basePosition,1.0); vec3 N=normalize(normalMatrix*aNormal); vec3 V=normalize(-mvPosition.xyz); vec3 L1=normalize(vec3(.42,.74,.60)); vec3 L2=normalize(vec3(-.66,.34,-.64)); vec3 L3=normalize(vec3(.0,-.32,.94)); vec3 H1=normalize(L1+V); vec3 H2=normalize(L2+V); float ndl1=clamp(dot(N,L1),.0,1.0); float ndl2=clamp(dot(N,L2),.0,1.0); float ndl3=clamp(dot(N,L3),.0,1.0); float spec1=pow(max(dot(N,H1),.0),12.0); float spec2=pow(max(dot(N,H2),.0),9.0); float fresnel=pow(1.0-abs(dot(N,V)),2.0); float heightGrad=clamp(aRegion/5.0,.0,1.0); float microGrain=fract(aSeed*23.17); float glintSeed=step(.84,fract(aSeed*41.3)); float sizeScale=mix(.78+.34*microGrain,1.16+.28*fract(aSeed*11.7),clamp(fresnel*.65+spec1*.8+glintSeed*.42,.0,1.0))*mix(1.0,1.12,uLightTheme); gl_PointSize=clamp(uPointSize*uPixelRatio*sizeScale*(7.6/-mvPosition.z),1.15,6.9); gl_Position=projectionMatrix*mvPosition; vec3 smokedBronze=mix(uCopper*vec3(.40,.34,.28)+uJade*vec3(.24,.30,.26),vec3(.20,.19,.17),uLightTheme); vec3 antiquePatina=mix(smokedBronze,uJade,smoothstep(.08,.76,.54+microGrain*.38)); vec3 satinBronze=mix(uCopper*vec3(.84,.74,.54),uCopper,.56+ndl1*.40); vec3 roseCopperRim=mix(uCopper*vec3(1.06,.88,.60),vec3(1.0,.84,.52),uLightTheme); vec3 champagneGold=mix(mix(uCopper,vec3(1.0,.97,.88),.58),vec3(1.0,.95,.76),uLightTheme); float patinaZone=(1.0-smoothstep(.22,.78,ndl1*.52+ndl3*.28+heightGrad*.32))*.56+(1.0-uCopperBase)*.44; float metalMix=clamp(uCopperBase+uCopperRange*(ndl1*.50+ndl3*.26+heightGrad*.20+microGrain*.14)+fresnel*.48-patinaZone*.42,.0,1.0); vec3 baseMetal=mix(antiquePatina,satinBronze,smoothstep(.20,.78,metalMix)); vec3 lit=baseMetal*(mix(.80,.82,uLightTheme)+ndl1*.48+ndl2*.25+ndl3*.26+heightGrad*.10); lit=mix(lit,roseCopperRim,clamp(fresnel*.62+ndl2*.24,.0,.78)); float sheen=clamp(spec1*.95+spec2*.42+fresnel*.42*(.55+glintSeed*.45),.0,1.0); vColor=mix(lit,champagneGold,sheen*.84)+champagneGold*spec1*mix(.34,.40,uLightTheme); vSeed=aSeed; vMetalSpec=clamp(spec1*1.18+fresnel*.60+glintSeed*.30*(ndl1+ndl3+.25),.0,1.0);}`,
+        transparent: true,
+        depthWrite: true,
+        toneMapped: false,
+        uniforms: {
+          uProgress: { value: 1 },
+          uOpacity: { value: 0 },
+          uTime: { value: 0 },
+          uPulse: { value: 0 },
+          uTransition: { value: 0 },
+          uReducedMotion: { value: reducedMotion ? 1 : 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio, quality === 'mobile' ? 1.25 : 2) },
+          uPointSize: { value: selectPointCloudPointSize(quality, sceneTheme) },
+          uLightTheme: { value: sceneTheme === 'light' ? 1 : 0 },
+          uJade: { value: new THREE.Vector3(...palette.jade) },
+          uCopper: { value: new THREE.Vector3(...palette.copper) },
+          uCopperBase: { value: palette.copperBase },
+          uCopperRange: { value: palette.copperRange },
+          uPointOpacity: { value: palette.opacity },
+          uAlbedoMix: { value: tuning.albedoMix },
+          uCurvatureGold: { value: tuning.curvatureGoldStrength },
+          uCurvatureThreshold: { value: tuning.curvatureThreshold },
+          uPointer: { value: new THREE.Vector2() },
+          uPointerStrength: { value: 0 },
+          uPointerRadius: { value: .9 },
+        },
+        vertexShader: `attribute vec3 aNormal; attribute vec3 aOrigin; attribute vec3 aColor; attribute float aCurvature; attribute float aSeed; attribute float aRegion; attribute float aPhase; uniform float uProgress; uniform float uTime; uniform float uReducedMotion; uniform float uPixelRatio; uniform float uPointSize; uniform float uLightTheme; uniform vec3 uJade; uniform vec3 uCopper; uniform float uCopperBase; uniform float uCopperRange; uniform float uAlbedoMix; uniform float uCurvatureGold; uniform float uCurvatureThreshold; uniform vec2 uPointer; uniform float uPointerStrength; uniform float uPointerRadius; varying vec3 vColor; varying float vSeed; varying float vMetalSpec; void main(){float gathered=smoothstep(0.0,1.0,uProgress); float phase=aPhase+aRegion*.035; float motion=1.0-uReducedMotion; float swirl=(1.0-gathered)*(1.18+aPhase*2.15)*motion; float cs=cos(swirl); float sn=sin(swirl); vec3 swirledOrigin=vec3(aOrigin.x*cs-aOrigin.z*sn, aOrigin.y, aOrigin.x*sn+aOrigin.z*cs); vec3 drift=vec3(sin(uTime*.85+aSeed*31.0+phase),cos(uTime*.72+aSeed*19.0+phase),sin(uTime*.64+aSeed*47.0+phase))*(1.0-gathered)*.12*motion; vec3 breath=aNormal*(sin(uTime*1.12+aSeed*19.0+aRegion*0.62)*0.011*gathered*motion); vec3 basePosition=mix(swirledOrigin,position,gathered)+drift+breath; float pointerDistance=distance(basePosition.xy,uPointer); float pointerInfluence=(1.0-smoothstep(0.0,uPointerRadius,pointerDistance))*uPointerStrength*motion; vec2 pointerDirection=normalize(basePosition.xy-uPointer+vec2(.0001)); basePosition.xy+=pointerDirection*pointerInfluence*.028; vec4 mvPosition=modelViewMatrix*vec4(basePosition,1.0); vec3 N=normalize(normalMatrix*aNormal); vec3 V=normalize(-mvPosition.xyz); vec3 L1=normalize(vec3(.42,.74,.60)); vec3 L2=normalize(vec3(-.66,.34,-.64)); vec3 L3=normalize(vec3(.0,-.32,.94)); vec3 H1=normalize(L1+V); vec3 H2=normalize(L2+V); float ndl1=clamp(dot(N,L1),.0,1.0); float ndl2=clamp(dot(N,L2),.0,1.0); float ndl3=clamp(dot(N,L3),.0,1.0); float spec1=pow(max(dot(N,H1),.0),12.0); float spec2=pow(max(dot(N,H2),.0),9.0); float fresnel=pow(1.0-abs(dot(N,V)),2.0); float heightGrad=clamp(aRegion/5.0,.0,1.0); float microGrain=fract(aSeed*23.17); float glintSeed=step(.84,fract(aSeed*41.3)); float ridgeMask=smoothstep(uCurvatureThreshold,min(1.0,uCurvatureThreshold+0.48),aCurvature); float sizeScale=mix(.78+.34*microGrain,1.16+.28*fract(aSeed*11.7),clamp(fresnel*.65+spec1*.8+glintSeed*.42+ridgeMask*.35,.0,1.0))*mix(1.0,1.12,uLightTheme); gl_PointSize=clamp(uPointSize*uPixelRatio*sizeScale*(7.6/-mvPosition.z),1.15,6.9); gl_Position=projectionMatrix*mvPosition; vec3 smokedBronze=mix(uCopper*vec3(.40,.34,.28)+uJade*vec3(.24,.30,.26),vec3(.20,.19,.17),uLightTheme); vec3 antiquePatina=mix(smokedBronze,uJade,smoothstep(.08,.76,.54+microGrain*.38)); vec3 satinBronze=mix(uCopper*vec3(.84,.74,.54),uCopper,.56+ndl1*.40); vec3 roseCopperRim=mix(uCopper*vec3(1.06,.88,.60),vec3(1.0,.84,.52),uLightTheme); vec3 champagneGold=mix(mix(uCopper,vec3(1.0,.97,.88),.58),vec3(1.0,.95,.76),uLightTheme); vec3 goldInlay22k=mix(vec3(0.98,0.82,0.44),vec3(1.0,0.89,0.58),0.45); float patinaZone=(1.0-smoothstep(.22,.78,ndl1*.52+ndl3*.28+heightGrad*.32))*.56+(1.0-uCopperBase)*.44; float metalMix=clamp(uCopperBase+uCopperRange*(ndl1*.50+ndl3*.26+heightGrad*.20+microGrain*.14)+fresnel*.48-patinaZone*.42,.0,1.0); vec3 proceduralMetal=mix(antiquePatina,satinBronze,smoothstep(.20,.78,metalMix)); vec3 realAlbedo=clamp(pow(max(aColor,vec3(0.0)),vec3(0.4545)),0.0,1.0); float albedoLum=dot(realAlbedo,vec3(0.299,0.587,0.114)); vec3 chromaAlbedo=mix(proceduralMetal,realAlbedo*mix(1.08,0.96,uLightTheme),step(0.02,albedoLum)*uAlbedoMix); vec3 baseMetal=mix(proceduralMetal,chromaAlbedo,0.88); vec3 lit=baseMetal*(mix(.80,.82,uLightTheme)+ndl1*.48+ndl2*.25+ndl3*.26+heightGrad*.10); lit=mix(lit,roseCopperRim,clamp(fresnel*.62+ndl2*.24,.0,.78)); float inlayGlow=ridgeMask*uCurvatureGold*(0.52+0.48*ndl1+0.25*ndl3); lit=mix(lit,goldInlay22k,clamp(inlayGlow*0.72,0.0,0.86)); float sheen=clamp(spec1*.95+spec2*.42+fresnel*.42*(.55+glintSeed*.45)+inlayGlow*.38,.0,1.0); vColor=mix(lit,champagneGold,sheen*.84)+champagneGold*spec1*mix(.34,.40,uLightTheme)+goldInlay22k*ridgeMask*uCurvatureGold*.18; vSeed=aSeed; vMetalSpec=clamp(spec1*1.18+fresnel*.60+glintSeed*.30*(ndl1+ndl3+.25)+ridgeMask*.42,.0,1.0);}`,
         fragmentShader: `uniform float uOpacity; uniform float uTime; uniform float uPulse; uniform float uTransition; uniform float uPointOpacity; uniform float uLightTheme; varying vec3 vColor; varying float vSeed; varying float vMetalSpec; void main(){float radius=length(gl_PointCoord-vec2(.5)); float disc=1.0-smoothstep(.20,.49,radius); if(uOpacity<.5||vSeed>uTransition||disc<=.001)discard; float core=1.0-smoothstep(.0,.26,radius); float microSheen=.97+.07*sin(uTime*1.6+vSeed*22.0)*(0.4+uPulse*.6); vec3 silverCore=vec3(0.97,0.985,1.0); vec3 goldCore=mix(vec3(1.0,.97,.90),vec3(1.0,.95,.78),uLightTheme); vec3 coreTint=mix(goldCore,silverCore,pow(vMetalSpec,2.0)*mix(.72,.35,uLightTheme)); vec3 specularCore=mix(vColor,coreTint,mix(.52,.56,uLightTheme)*vMetalSpec); vec3 finalCol=vColor*microSheen+specularCore*core*(.32+vMetalSpec*.54); gl_FragColor=vec4(finalCol,pow(disc,1.12)*uPointOpacity);}`,
       })
       const createdMaterial = cloudMaterial
@@ -1096,6 +1375,10 @@ async function initialize() {
         const worldBounds = new THREE.Box3().setFromObject(artifact)
         const wSize = worldBounds.getSize(new THREE.Vector3())
         const wCenter = worldBounds.getCenter(new THREE.Vector3())
+        // Align the single-quad contact AO decal with the actual grounded artifact footprint.
+        contactAoPlane.position.y = Math.max(0.536, worldBounds.min.y + 0.002)
+        const aoFootprint = Math.max(wSize.x, wSize.z, 2.2) * 1.18
+        contactAoPlane.scale.set(aoFootprint / 3.35, aoFootprint / 3.35, 1)
         const spatialCage = new THREE.Group()
         const boxGeom = new THREE.BoxGeometry(wSize.x * 1.03, wSize.y * 1.01, wSize.z * 1.03)
         const edgesGeom = new THREE.EdgesGeometry(boxGeom)
@@ -1345,6 +1628,9 @@ async function initialize() {
     }
     document.addEventListener('visibilitychange', onDocumentVisibility)
     resources.add(() => document.removeEventListener('visibilitychange', onDocumentVisibility))
+    let lastTelemetryAt = 0
+    let lastTelemetryAzimuth = Number.NaN
+    let lastTelemetryDistance = Number.NaN
     function animate(time: number) {
       frameId = 0
       if (disposed || !canvasVisible || !pageVisible) return
@@ -1380,9 +1666,20 @@ async function initialize() {
             sample.target[2] + (sample.camera[2] - sample.target[2]) * mobileScale,
           )
           camera.fov = sample.fov
+          observationPath.frames.forEach((frame, frameIdx) => {
+            const idx = frameIdx as 0 | 1 | 2
+            if (!observation.firedKeyframes.has(idx) && pathElapsed >= frame.timeMs) {
+              observation.firedKeyframes.add(idx)
+              emit('observation-keyframe', { id: OBSERVATION_KEYFRAME_IDS[idx], index: idx })
+            }
+          })
         }
         camera.updateProjectionMatrix()
         if (elapsed >= observation.alignDuration + observationPath.durationMs) {
+          if (!observation.firedKeyframes.has(2)) {
+            observation.firedKeyframes.add(2)
+            emit('observation-keyframe', { id: 'back', index: 2 })
+          }
           observationTransition = undefined
           if (restoreDampingAfterObservation) controls.enableDamping = true
           restoreDampingAfterObservation = false
@@ -1404,6 +1701,33 @@ async function initialize() {
       }
       controls.update()
       reportObservedView()
+      // Throttled <= 15Hz spatial telemetry — silent while stationary
+      if (time - lastTelemetryAt >= SPATIAL_TELEMETRY_INTERVAL_MS) {
+        const azimuthRad = Math.atan2(
+          camera.position.x - controls.target.x,
+          camera.position.z - controls.target.z,
+        )
+        const dist = camera.position.distanceTo(controls.target)
+        const span = Math.max(0.001, controls.maxDistance - controls.minDistance)
+        const distanceNorm = clamp((dist - controls.minDistance) / span)
+        const firstSample = Number.isNaN(lastTelemetryAzimuth) || Number.isNaN(lastTelemetryDistance)
+        let dAz = firstSample ? 0 : azimuthRad - lastTelemetryAzimuth
+        if (dAz > Math.PI) dAz -= Math.PI * 2
+        if (dAz < -Math.PI) dAz += Math.PI * 2
+        const dDist = firstSample ? 0 : Math.abs(distanceNorm - lastTelemetryDistance)
+        if (!firstSample && (Math.abs(dAz) > 0.004 || dDist > 0.004)) {
+          const dtSec = Math.max(0.001, (time - lastTelemetryAt) * 0.001)
+          const angularSpeed = Math.abs(dAz) / dtSec
+          emit('spatial-telemetry', { azimuthRad, distanceNorm, angularSpeed })
+          lastTelemetryAt = time
+          lastTelemetryAzimuth = azimuthRad
+          lastTelemetryDistance = distanceNorm
+        } else if (firstSample) {
+          lastTelemetryAt = time
+          lastTelemetryAzimuth = azimuthRad
+          lastTelemetryDistance = distanceNorm
+        }
+      }
       if (time - lastPointerMove > 40) targetPointerStrength = 0
       const effectiveMotionTier = selectEffectiveMotionTier(motionTier, document.documentElement.dataset.motionTier)
       const pointerPolicy = resolveExhibitPointerPolicy(effectiveMotionTier, {
@@ -1445,6 +1769,12 @@ async function initialize() {
         if (dustMaterial) {
           dustMaterial.uniforms.uTime.value = time * .001
           dustMaterial.uniforms.uOpacity.value = activeMode === 'points' || !introComplete ? .86 : .22
+          const audioModEnabled = !reducedMotion && selectEffectiveMotionTier(motionTier, document.documentElement.dataset.motionTier) === 'full'
+          const clampedEnergy = audioModEnabled && Number.isFinite(props.audioEnergy)
+            ? Math.min(1, Math.max(0, props.audioEnergy ?? 0))
+            : 0
+          dustMaterial.uniforms.uAudioEnergy.value = clampedEnergy
+          dustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0
         }
       }
       if (transition && cloudMaterial) {

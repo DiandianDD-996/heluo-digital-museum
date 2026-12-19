@@ -26,6 +26,8 @@ const threeState = vi.hoisted(() => ({
     render: ReturnType<typeof vi.fn>
     scene?: import('three').Scene
     shadowMap: { enabled: boolean; type: number }
+    toneMapping: number
+    toneMappingExposure: number
   }>,
   compileResolvers: [] as Array<() => void>,
   compileSnapshots: [] as Array<{ pointCloud?: import('three').Points; dust?: import('three').Points; visible?: boolean; opacity?: number; depthWrite?: boolean }>,
@@ -767,5 +769,94 @@ describe('ThreeExhibitViewer pointer ownership', () => {
     expect(renderer.camera!.position.y).toBeCloseTo(stoppedAt.y, 6)
     wrapper.unmount()
     expect(callbacks.size).toBe(0)
+  })
+
+  it('enables AgX tone mapping, switches curatorial light presets, emits observation keyframes and throttled spatial telemetry, and keeps toneMapped off on point cloud & dust shaders', async () => {
+    hidden = false
+    const wrapper = mount(ThreeExhibitViewer, {
+      props: {
+        modelUrl: '/model.glb',
+        coverImageUrl: '/cover.png',
+        alt: '青铜鼎',
+        lightPreset: 'spotlight',
+        audioEnergy: 0.75,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await vi.waitFor(() => expect(threeState.modelLoads).toHaveLength(1))
+
+    const THREE = await import('three')
+    const renderer = threeState.renderers[0]!
+    expect(renderer.toneMapping).toBe(THREE.AgXToneMapping)
+    expect(wrapper.get('.three-canvas').attributes('data-tone-mapping')).toBe('agx')
+    expect(wrapper.get('.three-canvas').attributes('data-light-preset')).toBe('spotlight')
+
+    const scene = new THREE.Group()
+    const geom = new THREE.BoxGeometry(1, 2, 1)
+    scene.add(new THREE.Mesh(geom, new THREE.MeshStandardMaterial()))
+    threeState.modelLoads[0]?.({ scene })
+    await flushPromises()
+    threeState.compileResolvers[0]?.()
+    await flushPromises()
+
+    // Confirm contact AO plane is mounted in the scene graph
+    const contactAo = renderer.scene?.getObjectByName('plinth-contact-ao')
+    expect(contactAo).toBeDefined()
+
+    // Switch lighting presets via expose and verify exposure + dataset updates
+    const exposed = wrapper.vm as unknown as {
+      setLightPreset: (preset: 'daylight' | 'spotlight' | 'raking') => void
+      setMode: (mode: 'solid' | 'points') => void
+      playObservationPath: () => void
+      setView: (view: 'front' | 'left' | 'right' | 'back' | 'top', opts?: { animated?: boolean }) => void
+    }
+    exposed.setLightPreset('daylight')
+    expect(wrapper.get('.three-canvas').attributes('data-light-preset')).toBe('daylight')
+    const daylightExposure = renderer.toneMappingExposure
+    exposed.setLightPreset('raking')
+    expect(wrapper.get('.three-canvas').attributes('data-light-preset')).toBe('raking')
+    expect(renderer.toneMappingExposure).toBeLessThan(daylightExposure)
+
+    // Verify point cloud & dust shaders disable tone mapping and include real aColor / curvature / uAudioEnergy
+    exposed.setMode('points')
+    await vi.waitFor(() => expect(threeState.compileSnapshots).toHaveLength(2))
+    const pcMat = threeState.compileSnapshots[1]!.pointCloud!.material as import('three').ShaderMaterial
+    expect(pcMat.toneMapped).toBe(false)
+    expect(pcMat.vertexShader).toContain('aCurvature')
+    expect(pcMat.vertexShader).toContain('goldInlay22k')
+    expect(pcMat.vertexShader).toContain('realAlbedo')
+    const dustObj = renderer.scene!.children.find(
+      (child) => child instanceof THREE.Points && child !== threeState.compileSnapshots[1]!.pointCloud,
+    ) as import('three').Points<import('three').BufferGeometry, import('three').ShaderMaterial> | undefined
+    expect(dustObj).toBeDefined()
+    expect(dustObj!.material.toneMapped).toBe(false)
+    expect(dustObj!.material.uniforms.uAudioEnergy).toBeDefined()
+    threeState.compileResolvers[1]?.()
+    await flushPromises()
+
+    // Run frame and confirm audioEnergy propagates to dustMaterial uniform
+    runFrame(1100)
+    expect(dustObj!.material.uniforms.uAudioEnergy.value).toBeCloseTo(0.75, 2)
+
+    // Stationary frames must not spam spatial-telemetry
+    runFrame(1200)
+    expect(wrapper.emitted('spatial-telemetry')).toBeUndefined()
+
+    // Play Blender 6s observation path and confirm keyframes + throttled spatial-telemetry fire
+    now = 1200
+    exposed.playObservationPath()
+    runFrame(1700) // past alignDuration (420ms) -> frame 0 'side'
+    runFrame(4700) // past 3000ms -> frame 1 'reveal'
+    runFrame(7800) // past 6000ms -> frame 2 'back'
+    expect(wrapper.emitted('observation-keyframe')).toEqual([
+      [{ id: 'side', index: 0 }],
+      [{ id: 'reveal', index: 1 }],
+      [{ id: 'back', index: 2 }],
+    ])
+    expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['complete'])
+    expect((wrapper.emitted('spatial-telemetry')?.length ?? 0)).toBeGreaterThanOrEqual(2)
+
+    wrapper.unmount()
   })
 })

@@ -9,6 +9,34 @@ export interface PointCloudPalette {
   opacity: number
 }
 
+/** Curatorial gold-inlay crest threshold & albedo blend helper shared by the point shader. */
+export interface PointCloudMaterialTuning {
+  /** Weight of real GLB baseColor mixed into the patina/bronze point base [0..1]. */
+  albedoMix: number
+  /** Strength of 22K inlaid gold highlight traced along O(N) curvature ridges. */
+  curvatureGoldStrength: number
+  /** Curvature threshold where ornament ridge inlay begins illuminating. */
+  curvatureThreshold: number
+}
+
+export function selectPointCloudMaterialTuning(
+  quality: PointCloudQuality,
+  theme: PointCloudTheme = 'light',
+): PointCloudMaterialTuning {
+  if (quality === 'mobile' || quality === 'fallback') {
+    return {
+      albedoMix: 0, // Mobile skips per-pixel baseColor texture canvas sampling to guard frame time
+      curvatureGoldStrength: theme === 'dark' ? 0.62 : 0.48,
+      curvatureThreshold: 0.24,
+    }
+  }
+  return {
+    albedoMix: theme === 'dark' ? 0.46 : 0.54,
+    curvatureGoldStrength: theme === 'dark' ? 0.86 : 0.68,
+    curvatureThreshold: 0.2,
+  }
+}
+
 export const POINT_COUNTS: Record<Exclude<PointCloudQuality, 'fallback'>, number> = {
   high: 120_000,
   medium: 60_000,
