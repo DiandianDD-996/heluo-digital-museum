@@ -75,3 +75,10 @@
 - **内页零静态 GSAP & 首屏即开**：登录、探索、文创、预约、个人中心、专题/3D 列表与文章详情全面剥离静态 `gsap` 与 `ScrollTrigger`，改由纯 CSS `@keyframes curatorial-fade-up` + 原生 `IntersectionObserver` / Web Animations API 驱动（彻底消除 `visibility: hidden` 卡输入与首屏冗余包体）；`gsap` + `ScrollTrigger` 专供 `HomeView` 异步按需加载。
 - **首页滚动叙事与 `matchMedia` 隔离**：`HomeView` 在 `performanceTier === 'full'` 且 `prefers-reduced-motion: no-preference` 时经 `gsap.matchMedia()` 挂载：开屏封面/浑仪 `scrub` 景深视差 +「一鼎之间」图版微缩落位 / 三脉画廊 `60ms` stagger / 预约函细线先描后文（全部 `once: true` 且 `onEnter` 瞬时过渡后 `clearProps`，确保首屏或回滚零隐身元素）。
 - **光标隔离与硬件合成收敛**：`PointerCursor` 与 `PointerDotField` 仅服务公开前台展示区，管理后台路由彻底停用并还原原生指针；`will-change` 仅在拖拽/悬浮脉冲激活期挂载，3D 展厅卸载即释放全部 WebGL 上下文与几何纹理。
+
+## Audiovisual Craft, Curatorial Lighting & Spatial Sound（2026-12-20）
+
+- **3 档策展打光预设（正式开放）**：`stores/lightPreset.ts` 收敛为 `daylight`（天光素读）、`spotlight`（暗室聚光）、`raking`（斜掠刻痕）三档并无痛迁移历史缓存值；通过 `LightPresetSwitcher` 在 3D/石板展厅右上与移动档案中常驻开放，同步驱动 `html[data-light-preset]`、3D `AgXToneMapping` 三点灯组与程序化博物馆穹顶 `PMREM`、石板光源倾角以及音频主题滤波器亮度。
+- **3D 材质与真实纹饰点云**：`ThreeExhibitViewer` 启用 `AgXToneMapping`、玄武岩哑光微纹理底座与三足对齐 Contact AO 接地阴影；点云模式（`toneMapped: false`）从 GLB 反照率贴图与法线曲率生成铜绿锈基色与 22K 错金脊线，并接收 `<= 8%` 幅度的强平滑音频低频包络呼吸（`prefers-reduced-motion` 或静音时零开销）。
+- **光学石板离线法线与黄铜微距镜统一**：`RakingLightViewer` 加载离线预烘焙切线法线与 `Height/AO/Valley/Mask` 通道图（加载失败自动回退单图 Sobel），彻底剥离石面色斑噪点并强化乌金墨拓反差；`ArtifactLoupeStage` 升级为 24 等分抛光黄铜游标放大镜，与长文宽屏（`>= 1100px`）左侧纯原生 `IntersectionObserver` + CSS 焦框 Scrollytelling 协同。
+- **空间声学、合法手势开馆锚点与离线策展字幕**：全站严格默认静音；首次合法手势触发一次会话级开馆青铜轻鸣与声律尺涟漪（静音态进入 3D 不消耗名额）；交互音采用 VSCO 2 CE / VCSL CC0 真采样并经实时共享 3 档分厅 `ConvolverNode` IR 与视角空间滤波输出，辅以 `-40 LUFS` 独立可开关无调性空气底噪；`NarrationCaptionBar` 提供 8 组双语策展同步字幕（支持热替换真人 `.m4a`、四级自动闪避与 `forced-colors`），按需资产统一由 `audiovisual-assets-budget.mjs` 独立把关（见 [ADR-015](docs/decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)）。

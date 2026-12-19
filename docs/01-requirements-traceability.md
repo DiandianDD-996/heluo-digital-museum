@@ -138,3 +138,11 @@ N-03 / N-06 [默认构建产物独立门禁](plans/2026-11-25-production-mobile-
 | 关联需求 | 增量与证据 |
 | --- | --- |
 | F-01～F-05、F-07～F-14、N-06 | **Track 0–6 全链路闭环通过**：完成 `heluo-display-semibold-subset.woff2` 扩字子集（`639` 字形 / `114,304 B`，缺字清零）、全站 `<12px` 与未定义 CSS 变量清零、`4` 份路由 CSS 纳入 `@layer views` 与 `AdminShell.css` 按需拆包、后台看板方向 B+D3 与表头对齐及去空洞 `^ 新增`、暗房 3D 顶底栏黑曜接管（D2）与移动端海报适配、首页三脉 `1.35fr : 1fr : 1fr` 与 `gsap.matchMedia()` 叙事、探索页无实框陈列与 `320px` 类目全显、`design.md` 同步更新并归档 `design-qa-2026-08-15-tactile-ui.md`（D1）；经 `oil-ui` 视觉初审、真实浏览器 UX 走查与二轮无源码复核确认 **`0 P0 / 0 P1`** 准予发布（同步统一 `StatusBadge` 为 `待确认` 并修复跨零点单测）。终版验证：`vue-tsc` 0 错、`vitest` **91/91（479/479）**、`test:e2e:types` 0 错、构建首屏 JS **`78,881 / 81,638 B`**、CSS **`16,163 / 80,000 B`**（全量 JS `759,411 B`、CSS `82,628 B`）、R4 `5,001,307 / 6,000,000 B`、纯净库 `57/57` 全站实拍及 18 组拼图 `issues=[] lint=[]`、独享隔离 MySQL 8.4 全量 E2E **60 passed, 2 skipped (1.9m)**。 |
+
+## 8. 全量视听跃升增量验收（P0+P1+P2，2026-12-20）
+
+> 执行依据：[视听跃升方案](plans/2026-12-19-audiovisual-upgrade-goal.md)与 [ADR-015](decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)。零后端改动、R4 生产配乐零改动；不关闭 `F-06`（M01）与 `N-03`（真机/读屏/公网宿主）。
+
+| 关联需求 | 增量与证据 |
+| --- | --- |
+| F-03、F-05、F-12、F-14、A-02、N-06 | **P0+P1+P2 全量闭环与独立复审 `PASS`（0 P0 / 0 P1）**：3D 升级 `AgXToneMapping` + 程序化暗房穹顶 PMREM + 玄武岩底座/三足 Contact AO + 反照率与曲率 22K 错金点云 + Blender v5.6 8 张高清对照图版；石板落地离线法线/AO 图与声学反馈；音频接入 VSCO 2 CE/VCSL CC0 真采样 Foley + 实时 3 厅 IR + `-40 LUFS` 独立底噪 + 16 轨双语 `caption-only` 策展字幕（支持热替换 `.m4a`）+ 合法手势开馆锚点；正式开放 3 档策展打光预设、低频微呼吸、桌面海报微循环与首页丁达尔光束、24 等分黄铜微距镜与长文 Scrollytelling 推镜，R5 展宽试听台留档。终态实测：`vue-tsc` 0 错、`vitest` **104/104（532/532）**、`test:e2e:types` 0 错、首屏 JS **`80,618 / 81,638 B`**、CSS `16,159 / 80,000 B`、WOFF2 `114,304 B`、R4 `5,001,307 B`、`audiovisual-assets-budget.mjs` 7 大项全绿、隔离 MySQL E2E（5 套件）**46 passed, 2 skipped**；3 轮真浏览器实拍与独立复审通过（真人实耳试听、手机真机、读屏、容器重建与公网保持挂起）。 |

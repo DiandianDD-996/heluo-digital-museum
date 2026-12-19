@@ -718,9 +718,23 @@ interface ArtifactLoupeExtendedEmits {
 
 ---
 
-## 11. 验收证据记录（留白，待泳道 D 与终局复审回填）
+## 11. 验收证据记录（2026-12-20 终态回填）
 
-- **Track 0 基线封存记录**：待用户确认后填写封存分支/提交哈希。
-- **Gate S 审美签核记录**：待用户亲眼/亲耳确认 Gate S-1 ~ S-4（及 S-R5）后填写选定参数与批准日期。
-- **终态自动化门禁实测**：待泳道 D 完成后填写 `vue-tsc`、`vitest`、首屏 JS/CSS/WOFF2/R4/独立视听资产预算及隔离 MySQL E2E 实测结果。
-- **未验证项清单（不可虚标关闭）**：实体移动真机与触控、系统读屏（NVDA/VoiceOver）、公网入口与宿主回归（M01/M03/M04/M08）、Docker 容器重建持久化签收。
+- **Track 0 基线封存记录**：已于 `codex/feat-audiovisual-upgrade` 封存前置基线 `ddde45b`（Track 0–6 与青铜鼎 `v5.6`）与计划提交 `4feddef`，并建立只读备份分支 `codex/backup-2026-12-19-pre-av-upgrade`（指向 `4feddef`）；随后通过 3 个隔离 `git worktree` 完成零重叠并行开发（`A ∩ B = ∅`、`A ∩ C = ∅`、`B ∩ C = ∅`），以 `--no-ff` 按序合并泳道 A/B/C 后在主工作区单线完成泳道 D 集成与多轮精修。
+- **Gate S 审美签核记录（用户全权委托代审落定，2026-12-20）**：
+  - **Gate S-1（3D 光影与穹顶）**：采纳 `THREE.AgXToneMapping` + 0 B 程序化博物馆暗房穹顶 `PMREM` + 玄武岩微纹理底座与三足对齐 Contact AO；经 Round-1 → Round-2 两轮真浏览器实拍比对，校准浅色展厅三档曝光与三足 Contact AO 角度（`180°` 对齐实际前二后一鼎足），确认无死白、饕餮纹凹槽层次清晰、真实纹饰点云与 22K 错金脊线锐利。
+  - **Gate S-2（策展语音导览）**：采纳 `caption-only` 16 轨双语同步字幕模式（零在线 TTS、零机械 SAPI、`url: ""`、`0 / 3,200,000 B`），全部 8 段双语文稿已通过事实与考古边界审查，并保留零代码热替换 `.m4a` 能力。
+  - **Gate S-3（CC0 真采样 Foley + 实时 IR + 空气底噪）**：采纳 VSCO 2 CE / VCSL CC0 锁定 commit 切片的 13 条干声 Foley（`73,103 B`）、3 档立体声分厅 IR（`54,871 B`）与 3 段 `-40 LUFS` 无调性空气底噪（`337,779 B`），跨泳道修正了 manifest 键名兼容并打通全站交互音过实时空间总线。
+  - **Gate S-4（石板离线法线 + 墨拓）**：看图比对 `gate-s4-stone-compare/` 与 Round-2/3 实机 1440px 截图（`12-stone-raking-baked-1440.png`、`13-stone-rubbing-baked-1440.png`、`13b-stone-narration-clear-1440.png`），确认石面色斑噪点彻底剥离，正式签核上线。
+  - **Gate S-R5（P2 · R5 立体声展宽）**：生产锁定 `music-r4/` 零改动（严守 ADR-011）；R5 展宽再母带（4 首 `4,984,489 B`，`monoCorrelation` 降至 `0.7499–0.7829`）与对比试听页留档于本地忽略目录 `artifacts/music-audition-r5/compare-r4-vs-r5.html` 供用户亲耳试听签核。
+- **终态自动化门禁与实机复审实测**：
+  - 类型检查：`vue-tsc -b --noEmit` **0 错**；`tsc -p e2e/tsconfig.json` **0 错**；
+  - 单元测试：`vitest run` **104 / 104 文件、532 / 532 用例全部通过**（含 `StyleTokenIntegrity`、`BundleBudgetContract`、音频 12 份 106 用例、渲染 8 份 44 用例及新增 `lightPreset`、`scrollytellingFocalMap`、`NarrationCaptionBar` 单测）；
+  - 生产构建与三重资源门禁：`vite build` 通过；`bundle-budget.mjs` 首屏 JS **`80,618 / 81,638 B`**（余量 `1,020 B`）、首屏 CSS **`16,159 / 80,000 B`**、WOFF2 **`114,304 / 120,000 B`**；`music-assets-budget.mjs` **`5,001,307 / 6,000,000 B`** 通过；`audiovisual-assets-budget.mjs`（`source=dist`）7 大类全绿（`bronzeDingViews 97,456/420,000 B`、`stoneReliefMaps 453,588/650,000 B`、`posterLoops 93,049/1,200,000 B`、`foley 73,103/220,000 B`、`ir 54,871/180,000 B`、`ambience 337,779/360,000 B`、`narration 16 tracks caption-only 0/3,200,000 B`）；
+  - 隔离 MySQL 8.x 全栈 Playwright E2E（5 份套件：`audiovisual-upgrade`、`bronze-ding-discovery`、`touch-cancel-recovery`、`mobile-remediation`、`bilingual-search`）：**46 passed, 2 skipped, 0 failed**（2 skip 为外部洛笙 AI 网关开关项）；
+  - 多轮视觉实拍精修与独立只读终局复审：完成 Round-1 → Round-2 → Round-3 三轮 1440×900 & 390×844 双主题实拍复核，修复 `caption-only` 暂停状态机、海报微循环去重影与羽化、浅色 AgX 曝光、三足 Contact AO 角度、石板浮动字幕防遮挡与复审提出的 4 项 P2 细节；独立只读终局复审裁决 **`PASS`（0 P0 / 0 P1，视觉评分 9.4/10）**，并沉淀 [ADR-015](../decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)。
+- **未验证项清单（不可虚标关闭）**：
+  1. 真人实耳主观测听（CC0 Foley / 3 档分厅 IR / `-40 LUFS` 空气底噪叠放平衡，以及 `artifacts/music-audition-r5/compare-r4-vs-r5.html` 的 R4 vs R5 对比签核）；
+  2. 实体移动真机（iOS Safari / Android 物理 GPU、弱网与系统切后台恢复）；
+  3. 后续热替换真人配音 `.m4a` 后的语音解码、四级闪避与系统锁屏 `MediaSession` 实机实听；
+  4. 系统读屏（NVDA / VoiceOver）、公网正式入口与宿主回归（M01/M03/M04/M08）及 Docker 容器重建持久化签收。
