@@ -5,6 +5,12 @@ import type { PointCloudQuality } from '../lib/pointCloudQuality'
 import type { GuidePartName } from '../lib/guideTypes'
 
 type ViewName = 'front' | 'left' | 'right' | 'back' | 'top'
+type CuratorialLightPreset = 'daylight' | 'spotlight' | 'raking'
+type OpticalFeedbackEvent =
+  | { kind: 'regime-cross'; regime: 'grazing' | 'overhead'; azimuthDeg: number; elevationDeg: number }
+  | { kind: 'compass-detent'; azimuthDeg: number; elevationDeg: number }
+  | { kind: 'loupe-toggle'; open: boolean }
+  | { kind: 'rubbing-toggle'; rubbing: boolean }
 type ViewerRuntimeState =
   | 'poster'
   | 'activating'
@@ -18,8 +24,16 @@ const props = withDefaults(defineProps<{
   imageUrl: string
   alt: string
   initialMode?: 'solid' | 'points'
+  /** Optional offline baked tangent-space normal map (900x347 RGB); falls back to Sobel when absent/error. */
+  normalMapUrl?: string
+  /** Optional offline baked channel map (R=height, G=AO, B=incised valley, A=edge mask). */
+  reliefAoMapUrl?: string
+  lightPreset?: CuratorialLightPreset
 }>(), {
   initialMode: 'solid',
+  normalMapUrl: undefined,
+  reliefAoMapUrl: undefined,
+  lightPreset: 'raking',
 })
 
 const emit = defineEmits<{
@@ -30,6 +44,7 @@ const emit = defineEmits<{
   'quality-change': [quality: PointCloudQuality]
   'state-change': [state: ViewerRuntimeState]
   'point-cloud-state': [state: 'idle' | 'loading' | 'ready' | 'error']
+  'optical-feedback': [payload: OpticalFeedbackEvent]
 }>()
 
 const { locale } = useLocale()
@@ -112,6 +127,13 @@ const VIEW_LIGHT_PRESETS: Record<ViewName, { az: number; el: number; sx: number;
   top: { az: 90, el: 62, sx: 0.5, sy: 0.5 },
 }
 
+const CURATORIAL_LIGHT_PRESETS: Record<CuratorialLightPreset, { az: number; el: number; relief: number; exposure: number; spotWeight: number; ambientWeight: number }> = {
+  daylight: { az: 52, el: 56, relief: 0.72, exposure: 1.18, spotWeight: 0.36, ambientWeight: 0.72 },
+  spotlight: { az: 34, el: 28, relief: 1.05, exposure: 1.15, spotWeight: 0.68, ambientWeight: 0.44 },
+  raking: { az: 34, el: 14, relief: 1.25, exposure: 1.15, spotWeight: 0.72, ambientWeight: 0.42 },
+}
+const activeLightPreset = ref<CuratorialLightPreset>(props.lightPreset)
+
 const PART_LIGHT_PRESETS: Record<GuidePartName, { az: number; el: number; lx: number; ly: number }> = {
   ear: { az: 48, el: 13, lx: 0.5, ly: 0.36 },
   motif: { az: 26, el: 11, lx: 0.5, ly: 0.5 },
@@ -137,6 +159,10 @@ let gl: WebGLRenderingContext | null = null
 let program: WebGLProgram | null = null
 let quadBuffer: WebGLBuffer | null = null
 let diffuseTex: WebGLTexture | null = null
+let normalTex: WebGLTexture | null = null
+let reliefAoTex: WebGLTexture | null = null
+let useBakedMaps = 0
+const reliefSource = ref<'sobel' | 'baked'>('sobel')
 let resizeObserver: ResizeObserver | null = null
 let rafId = 0
 let lastFrameAt = 0
@@ -150,9 +176,39 @@ let lastPointerY = 0
 let texWidth = 1280
 let texHeight = 720
 let imageAspect = 16 / 9
+let lastRegime: 'grazing' | 'overhead' = elevationDeg.value <= 26 ? 'grazing' : 'overhead'
+let lastCompassDetent = Math.floor((((azimuthDeg.value % 360) + 360) % 360) / 30)
+let lastFeedbackEmitAt = 0
+const OPTICAL_FEEDBACK_THROTTLE_MS = 120
+
+function emitOpticalFeedbackThrottled(payload: OpticalFeedbackEvent, force = false) {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  if (!force && now - lastFeedbackEmitAt < OPTICAL_FEEDBACK_THROTTLE_MS) return
+  lastFeedbackEmitAt = now
+  emit('optical-feedback', payload)
+}
+
+function checkAngleOpticalFeedback(az: number, el: number) {
+  const normalizedAz = Math.round(((az % 360) + 360) % 360)
+  const roundedEl = Math.round(el)
+  const regime: 'grazing' | 'overhead' = el <= 26 ? 'grazing' : 'overhead'
+  if (regime !== lastRegime) {
+    lastRegime = regime
+    emitOpticalFeedbackThrottled({ kind: 'regime-cross', regime, azimuthDeg: normalizedAz, elevationDeg: roundedEl })
+    return
+  }
+  const detent = Math.floor(normalizedAz / 30)
+  if (detent !== lastCompassDetent) {
+    lastCompassDetent = detent
+    emitOpticalFeedbackThrottled({ kind: 'compass-detent', azimuthDeg: normalizedAz, elevationDeg: roundedEl })
+  }
+}
 
 interface UniformLocations {
   uDiffuseTex: WebGLUniformLocation | null
+  uNormalTex: WebGLUniformLocation | null
+  uReliefAoTex: WebGLUniformLocation | null
+  uUseBakedMaps: WebGLUniformLocation | null
   uResolution: WebGLUniformLocation | null
   uTexSize: WebGLUniformLocation | null
   uImageAspect: WebGLUniformLocation | null
@@ -165,6 +221,9 @@ interface UniformLocations {
   uLoupeCenter: WebGLUniformLocation | null
   uTime: WebGLUniformLocation | null
   uReliefDepth: WebGLUniformLocation | null
+  uExposure: WebGLUniformLocation | null
+  uSpotWeight: WebGLUniformLocation | null
+  uAmbientWeight: WebGLUniformLocation | null
 }
 let uniforms: UniformLocations | null = null
 
@@ -199,6 +258,9 @@ precision highp float;
 varying vec2 vUv;
 
 uniform sampler2D uDiffuseTex;
+uniform sampler2D uNormalTex;
+uniform sampler2D uReliefAoTex;
+uniform float uUseBakedMaps;
 uniform vec2 uResolution;
 uniform vec2 uTexSize;
 uniform float uImageAspect;
@@ -211,6 +273,9 @@ uniform float uLoupeMix;
 uniform vec2 uLoupeCenter;
 uniform float uTime;
 uniform float uReliefDepth;
+uniform float uExposure;
+uniform float uSpotWeight;
+uniform float uAmbientWeight;
 
 vec3 acesFilm(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -259,22 +324,42 @@ void sampleStoneOptics(
   out vec3 normalOut,
   out float lumOut,
   out float edgeOut,
-  out float valleyOut
+  out float valleyOut,
+  out float aoOut,
+  out float heightOut
 ) {
+  vec2 clampedUv = clamp(uv, 0.002, 0.998);
   vec2 px = 1.0 / max(uTexSize, vec2(640.0));
   vec2 px2 = px * 2.2;
   vec2 px5 = px * 5.0;
 
-  float c  = sampleLum(uv);
-  float l1 = sampleLum(uv + vec2(-px.x, 0.0));
-  float r1 = sampleLum(uv + vec2( px.x, 0.0));
-  float t1 = sampleLum(uv + vec2(0.0, -px.y));
-  float b1 = sampleLum(uv + vec2(0.0,  px.y));
+  float c = sampleLum(clampedUv);
+  lumOut = c;
 
-  float l2 = sampleLum(uv + vec2(-px2.x, 0.0));
-  float r2 = sampleLum(uv + vec2( px2.x, 0.0));
-  float t2 = sampleLum(uv + vec2(0.0, -px2.y));
-  float b2 = sampleLum(uv + vec2(0.0,  px2.y));
+  if (uUseBakedMaps > 0.5) {
+    vec3 bakedN = texture2D(uNormalTex, clampedUv).xyz * 2.0 - 1.0;
+    vec4 reliefAo = texture2D(uReliefAoTex, clampedUv);
+    float heightVal = reliefAo.r;
+    float aoVal = reliefAo.g;
+    float valleyVal = reliefAo.b;
+    vec2 scaledXy = bakedN.xy * max(0.35, strength * 0.42);
+    normalOut = normalize(vec3(scaledXy, max(0.22, bakedN.z)));
+    heightOut = heightVal;
+    aoOut = clamp(aoVal, 0.18, 1.0);
+    valleyOut = clamp(valleyVal, 0.0, 1.0);
+    edgeOut = clamp(length(bakedN.xy) * 1.45 + valleyVal * 0.35, 0.0, 1.0);
+    return;
+  }
+
+  float l1 = sampleLum(clampedUv + vec2(-px.x, 0.0));
+  float r1 = sampleLum(clampedUv + vec2( px.x, 0.0));
+  float t1 = sampleLum(clampedUv + vec2(0.0, -px.y));
+  float b1 = sampleLum(clampedUv + vec2(0.0,  px.y));
+
+  float l2 = sampleLum(clampedUv + vec2(-px2.x, 0.0));
+  float r2 = sampleLum(clampedUv + vec2( px2.x, 0.0));
+  float t2 = sampleLum(clampedUv + vec2(0.0, -px2.y));
+  float b2 = sampleLum(clampedUv + vec2(0.0,  px2.y));
 
   // Soft-knee noise gate eliminates 8-bit WebP compression block noise on flat areas
   float gxRaw = (r1 - l1) * 0.55 + (r2 - l2) * 0.85;
@@ -285,23 +370,28 @@ void sampleStoneOptics(
   float gy = gyRaw * gate;
 
   normalOut = normalize(vec3(-gx * strength, -gy * strength, 1.0));
-  lumOut = c;
   edgeOut = clamp(rawMag * gate * 2.6, 0.0, 1.0);
+  heightOut = c;
 
   // Local neighborhood average (5px ring) for true Difference-of-Gaussians incised groove detection
   float ringAvg = (
-    sampleLum(uv + vec2(-px5.x, -px5.y)) + sampleLum(uv + vec2(px5.x, -px5.y)) +
-    sampleLum(uv + vec2(-px5.x,  px5.y)) + sampleLum(uv + vec2(px5.x,  px5.y)) +
+    sampleLum(clampedUv + vec2(-px5.x, -px5.y)) + sampleLum(clampedUv + vec2(px5.x, -px5.y)) +
+    sampleLum(clampedUv + vec2(-px5.x,  px5.y)) + sampleLum(clampedUv + vec2(px5.x,  px5.y)) +
     l2 + r2 + t2 + b2
   ) * 0.125;
   // Positive only where current pixel is genuinely recessed darker than its local stone neighborhood
   valleyOut = clamp((ringAvg - c - 0.018) * 6.2, 0.0, 1.0);
+  aoOut = 1.0 - valleyOut * 0.34;
 }
 
 vec3 shadeStone(vec2 uv, vec2 screenUv, float detailBoost, out float slabMaskOut) {
   vec4 tex = texture2D(uDiffuseTex, clamp(uv, 0.002, 0.998));
   vec3 photo = tex.rgb;
   slabMaskOut = computeSlabMask(uv, tex);
+  if (uUseBakedMaps > 0.5) {
+    float bakedMask = texture2D(uReliefAoTex, clamp(uv, 0.002, 0.998)).a;
+    slabMaskOut *= smoothstep(0.06, 0.92, bakedMask);
+  }
   if (slabMaskOut <= 0.002) {
     return vec3(0.0);
   }
@@ -310,7 +400,9 @@ vec3 shadeStone(vec2 uv, vec2 screenUv, float detailBoost, out float slabMaskOut
   float lum;
   float edgeMag;
   float valley;
-  sampleStoneOptics(uv, 3.2 * uReliefDepth * detailBoost, normal, lum, edgeMag, valley);
+  float ao;
+  float heightVal;
+  sampleStoneOptics(uv, 3.2 * uReliefDepth * detailBoost, normal, lum, edgeMag, valley, ao, heightVal);
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 spotDelta = uSpotCenter - screenUv;
@@ -321,18 +413,20 @@ vec3 shadeStone(vec2 uv, vec2 screenUv, float detailBoost, out float slabMaskOut
   vec3 localDir = normalize(vec3(spotMetric.x * 1.4, -spotMetric.y * 1.4, 0.42 + uLightDir.z * 0.38));
   vec3 lightDir = normalize(mix(uLightDir, localDir, 0.42));
 
-  // 6-tap tight directional micro-shadow along the grazing ray
+  // 8-tap directional micro-shadow along the grazing ray (uses pure baked heightfield when active)
   vec2 rayStep = normalize(lightDir.xy + vec2(1e-5)) * vec2(1.0, -1.0);
   float tanEl = max(0.18, lightDir.z / max(length(lightDir.xy), 0.14));
   float occ = 0.0;
-  for (int i = 1; i <= 6; i++) {
-    float frac = float(i) / 6.0;
-    float d = frac * 0.0085;
-    float sh = sampleLum(uv + rayStep * d);
-    float diff = (sh - lum) - d * tanEl * 3.8;
-    occ = max(occ, clamp((diff - 0.018) * 6.5, 0.0, 1.0) * (1.0 - frac * 0.45));
+  for (int i = 1; i <= 8; i++) {
+    float frac = float(i) / 8.0;
+    float d = frac * 0.011;
+    vec2 sampleUv = clamp(uv + rayStep * d, 0.002, 0.998);
+    float sh = uUseBakedMaps > 0.5 ? texture2D(uReliefAoTex, sampleUv).r : sampleLum(sampleUv);
+    float baseH = uUseBakedMaps > 0.5 ? heightVal : lum;
+    float diff = (sh - baseH) - d * tanEl * 3.6;
+    occ = max(occ, clamp((diff - 0.016) * 6.8, 0.0, 1.0) * (1.0 - frac * 0.42));
   }
-  float shadow = 1.0 - clamp(occ, 0.0, 0.72);
+  float shadow = 1.0 - clamp(occ, 0.0, 0.76);
 
   // Museum darkroom halogen cone: moody falloff around edges, crisp luminous pool under spotlight
   float spotPool = exp(-spotDist * spotDist * 2.8);
@@ -348,10 +442,10 @@ vec3 shadeStone(vec2 uv, vec2 screenUv, float detailBoost, out float slabMaskOut
   // Mode 1: 原石斜射 (Museum darkroom chiaroscuro lighting, rich sculptural relief, zero clipping)
   vec3 warmGallery = vec3(1.06, 0.94, 0.77);
   vec3 coolShadow = vec3(0.20, 0.20, 0.22);
-  // Deepen recessed carved valleys for tactile sculptural depth while keeping authentic sandstone hue
-  vec3 sculptedAlbedo = photo * (1.0 - 0.34 * valley);
-  float directionalKey = 0.44 + 1.02 * ndotl * shadow;
-  float beamProfile = 0.42 + 0.72 * spotPool + 0.26 * wideFill;
+  // Deepen recessed carved valleys and apply multi-radius AO without muddying sandstone hue
+  vec3 sculptedAlbedo = photo * ao * (1.0 - 0.16 * valley);
+  float directionalKey = uAmbientWeight + 1.02 * ndotl * shadow;
+  float beamProfile = uAmbientWeight + uSpotWeight * spotPool + 0.26 * wideFill;
   vec3 rakingLit = sculptedAlbedo * (coolShadow + warmGallery * directionalKey * beamProfile)
     + vec3(0.96, 0.80, 0.50) * microGlint * 0.62;
 
@@ -457,7 +551,7 @@ void main() {
     }
   }
 
-  gl_FragColor = vec4(acesFilm(color * 1.15), 1.0);
+  gl_FragColor = vec4(acesFilm(color * uExposure), 1.0);
 }
 `
 
@@ -510,10 +604,21 @@ function renderFrame() {
   const ly = Math.sin(azRad) * cosEl
   const lz = Math.sin(elRad)
 
+  const presetConfig = CURATORIAL_LIGHT_PRESETS[activeLightPreset.value]
+
   gl.activeTexture(gl.TEXTURE0)
   gl.bindTexture(gl.TEXTURE_2D, diffuseTex)
   gl.uniform1i(uniforms.uDiffuseTex, 0)
 
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D, normalTex)
+  gl.uniform1i(uniforms.uNormalTex, 1)
+
+  gl.activeTexture(gl.TEXTURE2)
+  gl.bindTexture(gl.TEXTURE_2D, reliefAoTex)
+  gl.uniform1i(uniforms.uReliefAoTex, 2)
+
+  gl.uniform1f(uniforms.uUseBakedMaps, useBakedMaps)
   gl.uniform2f(uniforms.uResolution, canvasRef.value.width, canvasRef.value.height)
   gl.uniform2f(uniforms.uTexSize, texWidth, texHeight)
   gl.uniform1f(uniforms.uImageAspect, imageAspect)
@@ -527,6 +632,9 @@ function renderFrame() {
   gl.uniform2f(uniforms.uLoupeCenter, pointerNorm.x, pointerNorm.y)
   gl.uniform1f(uniforms.uTime, shaderClock)
   gl.uniform1f(uniforms.uReliefDepth, reliefDepth.value)
+  gl.uniform1f(uniforms.uExposure, presetConfig.exposure)
+  gl.uniform1f(uniforms.uSpotWeight, presetConfig.spotWeight)
+  gl.uniform1f(uniforms.uAmbientWeight, presetConfig.ambientWeight)
 
   gl.drawArrays(gl.TRIANGLES, 0, 6)
 }
@@ -609,6 +717,7 @@ function scheduleAnimation() {
 function toggleLoupe() {
   emit('user-interact')
   loupeOpen.value = !loupeOpen.value
+  emitOpticalFeedbackThrottled({ kind: 'loupe-toggle', open: loupeOpen.value }, true)
   target.loupe = loupeOpen.value ? 1 : 0
   if (loupeOpen.value) {
     // Snap loupe open immediately for crisp zero-lag feel while smoothing the final pop
@@ -662,6 +771,7 @@ function onStagePointerMove(event: PointerEvent) {
     lastPointerY = event.clientY
     target.az = (((target.az + dx * 0.45) % 360) + 360) % 360
     target.el = Math.max(8, Math.min(68, target.el - dy * 0.2))
+    checkAngleOpticalFeedback(target.az, target.el)
   }
   scheduleAnimation()
 }
@@ -698,6 +808,7 @@ function applyCompassPointer(event: PointerEvent) {
   const distNorm = Math.min(1, Math.hypot(dx, dy) / Math.max(1, rect.width * 0.42))
   target.az = (((Math.atan2(dy, dx) * 180) / Math.PI) + 360) % 360
   target.el = Math.round(Math.max(8, Math.min(68, 66 - distNorm * 56)))
+  checkAngleOpticalFeedback(target.az, target.el)
   scheduleAnimation()
 }
 
@@ -782,10 +893,24 @@ function focusPart(part: GuidePartName) {
 }
 
 function setMode(nextMode: 'solid' | 'points') {
+  const changed = mode.value !== nextMode
   mode.value = nextMode
   target.rubbing = nextMode === 'points' ? 1 : 0
+  if (changed) emitOpticalFeedbackThrottled({ kind: 'rubbing-toggle', rubbing: nextMode === 'points' }, true)
   emit('point-cloud-state', 'ready')
   emit('mode-change', nextMode)
+  scheduleAnimation()
+}
+
+function setLightPreset(preset: CuratorialLightPreset) {
+  if (preset !== 'daylight' && preset !== 'spotlight' && preset !== 'raking') return
+  activeLightPreset.value = preset
+  const config = CURATORIAL_LIGHT_PRESETS[preset]
+  reliefDepth.value = config.relief
+  target.az = config.az
+  target.el = config.el
+  lastRegime = config.el <= 26 ? 'grazing' : 'overhead'
+  lastCompassDetent = Math.floor((((config.az % 360) + 360) % 360) / 30)
   scheduleAnimation()
 }
 
@@ -797,6 +922,7 @@ defineExpose({
   setView,
   focusPart,
   setMode,
+  setLightPreset,
 })
 
 function loadStoneImage(src: string): Promise<HTMLImageElement> {
@@ -826,12 +952,18 @@ function releaseWebglStage() {
   resizeObserver = null
   if (gl && !gl.isContextLost()) {
     if (diffuseTex) gl.deleteTexture(diffuseTex)
+    if (normalTex) gl.deleteTexture(normalTex)
+    if (reliefAoTex) gl.deleteTexture(reliefAoTex)
     if (quadBuffer) gl.deleteBuffer(quadBuffer)
     if (program) gl.deleteProgram(program)
   }
   // The browser has already invalidated every handle when the context is lost.
   gl = null
   diffuseTex = null
+  normalTex = null
+  reliefAoTex = null
+  useBakedMaps = 0
+  reliefSource.value = 'sobel'
   quadBuffer = null
   program = null
   uniforms = null
@@ -906,6 +1038,9 @@ async function initWebglStage() {
 
   uniforms = {
     uDiffuseTex: ctx.getUniformLocation(prog, 'uDiffuseTex'),
+    uNormalTex: ctx.getUniformLocation(prog, 'uNormalTex'),
+    uReliefAoTex: ctx.getUniformLocation(prog, 'uReliefAoTex'),
+    uUseBakedMaps: ctx.getUniformLocation(prog, 'uUseBakedMaps'),
     uResolution: ctx.getUniformLocation(prog, 'uResolution'),
     uTexSize: ctx.getUniformLocation(prog, 'uTexSize'),
     uImageAspect: ctx.getUniformLocation(prog, 'uImageAspect'),
@@ -918,10 +1053,47 @@ async function initWebglStage() {
     uLoupeCenter: ctx.getUniformLocation(prog, 'uLoupeCenter'),
     uTime: ctx.getUniformLocation(prog, 'uTime'),
     uReliefDepth: ctx.getUniformLocation(prog, 'uReliefDepth'),
+    uExposure: ctx.getUniformLocation(prog, 'uExposure'),
+    uSpotWeight: ctx.getUniformLocation(prog, 'uSpotWeight'),
+    uAmbientWeight: ctx.getUniformLocation(prog, 'uAmbientWeight'),
   }
 
   diffuseTex = createTexture(ctx)
   ctx.texImage2D(ctx.TEXTURE_2D, 0, ctx.RGBA, 1, 1, 0, ctx.RGBA, ctx.UNSIGNED_BYTE, new Uint8Array([92, 86, 78, 255]))
+  // Flat tangent-space normal fallback (0.5, 0.5, 1.0) & neutral relief/AO fallback
+  normalTex = createTexture(ctx)
+  ctx.texImage2D(ctx.TEXTURE_2D, 0, ctx.RGBA, 1, 1, 0, ctx.RGBA, ctx.UNSIGNED_BYTE, new Uint8Array([128, 128, 255, 255]))
+  reliefAoTex = createTexture(ctx)
+  ctx.texImage2D(ctx.TEXTURE_2D, 0, ctx.RGBA, 1, 1, 0, ctx.RGBA, ctx.UNSIGNED_BYTE, new Uint8Array([128, 255, 0, 255]))
+  useBakedMaps = 0
+  reliefSource.value = 'sobel'
+
+  async function loadBakedReliefMaps(gen: number, targetCtx: WebGLRenderingContext) {
+    const nUrl = props.normalMapUrl?.trim()
+    const rUrl = props.reliefAoMapUrl?.trim()
+    if (!nUrl || !rUrl) {
+      useBakedMaps = 0
+      reliefSource.value = 'sobel'
+      return
+    }
+    try {
+      const [nImg, rImg] = await Promise.all([loadStoneImage(nUrl), loadStoneImage(rUrl)])
+      if (disposed || gen !== graphicsGeneration || gl !== targetCtx || targetCtx.isContextLost() || !normalTex || !reliefAoTex) return
+      targetCtx.activeTexture(targetCtx.TEXTURE1)
+      targetCtx.bindTexture(targetCtx.TEXTURE_2D, normalTex)
+      targetCtx.texImage2D(targetCtx.TEXTURE_2D, 0, targetCtx.RGBA, targetCtx.RGBA, targetCtx.UNSIGNED_BYTE, nImg)
+      targetCtx.activeTexture(targetCtx.TEXTURE2)
+      targetCtx.bindTexture(targetCtx.TEXTURE_2D, reliefAoTex)
+      targetCtx.texImage2D(targetCtx.TEXTURE_2D, 0, targetCtx.RGBA, targetCtx.RGBA, targetCtx.UNSIGNED_BYTE, rImg)
+      useBakedMaps = 1
+      reliefSource.value = 'baked'
+      renderFrame()
+    } catch {
+      // Seamless fallback to legacy single-image Sobel relief shader
+      useBakedMaps = 0
+      reliefSource.value = 'sobel'
+    }
+  }
 
   emit('state-change', 'loading-model')
   try {
@@ -932,6 +1104,7 @@ async function initWebglStage() {
       texHeight = img.naturalHeight
       imageAspect = img.naturalWidth / img.naturalHeight
     }
+    gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, diffuseTex)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
   } catch {
@@ -939,6 +1112,7 @@ async function initWebglStage() {
   }
 
   if (disposed || generation !== graphicsGeneration || gl !== ctx || ctx.isContextLost()) return
+  void loadBakedReliefMaps(generation, ctx)
   graphicsInterrupted.value = false
   webglReady.value = true
   emit('quality-change', 'high')
@@ -955,6 +1129,39 @@ async function initWebglStage() {
 
 watch(() => props.initialMode, (next) => {
   if (next && next !== mode.value) setMode(next)
+})
+
+watch(() => props.lightPreset, (next) => {
+  if (next && next !== activeLightPreset.value) setLightPreset(next)
+})
+
+watch(() => [props.normalMapUrl, props.reliefAoMapUrl] as const, async ([nUrl, rUrl]) => {
+  if (!gl || gl.isContextLost() || !normalTex || !reliefAoTex) return
+  if (!nUrl?.trim() || !rUrl?.trim()) {
+    useBakedMaps = 0
+    reliefSource.value = 'sobel'
+    renderFrame()
+    return
+  }
+  const gen = graphicsGeneration
+  const targetCtx = gl
+  try {
+    const [nImg, rImg] = await Promise.all([loadStoneImage(nUrl.trim()), loadStoneImage(rUrl.trim())])
+    if (disposed || gen !== graphicsGeneration || gl !== targetCtx || targetCtx.isContextLost() || !normalTex || !reliefAoTex) return
+    targetCtx.activeTexture(targetCtx.TEXTURE1)
+    targetCtx.bindTexture(targetCtx.TEXTURE_2D, normalTex)
+    targetCtx.texImage2D(targetCtx.TEXTURE_2D, 0, targetCtx.RGBA, targetCtx.RGBA, targetCtx.UNSIGNED_BYTE, nImg)
+    targetCtx.activeTexture(targetCtx.TEXTURE2)
+    targetCtx.bindTexture(targetCtx.TEXTURE_2D, reliefAoTex)
+    targetCtx.texImage2D(targetCtx.TEXTURE_2D, 0, targetCtx.RGBA, targetCtx.RGBA, targetCtx.UNSIGNED_BYTE, rImg)
+    useBakedMaps = 1
+    reliefSource.value = 'baked'
+    renderFrame()
+  } catch {
+    useBakedMaps = 0
+    reliefSource.value = 'sobel'
+    renderFrame()
+  }
 })
 
 onMounted(() => {
@@ -975,6 +1182,8 @@ onBeforeUnmount(() => {
     class="raking-stage"
     :class="{ 'is-loupe': loupeOpen, 'is-rubbing': mode === 'points' }"
     data-testid="raking-light-viewer"
+    :data-light-preset="activeLightPreset"
+    :data-relief-source="reliefSource"
     @pointerdown="onStagePointerDown"
     @pointermove="onStagePointerMove"
     @pointerup="onStagePointerUp"

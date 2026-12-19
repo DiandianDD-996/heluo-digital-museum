@@ -40,12 +40,15 @@ export interface ParticleSystemOptions {
   sparkleChance?: number
 }
 
+/** Hard ceiling matching quiet museum gallery restraint (plan §8.3). */
+export const MAX_ACTIVE_PARTICLES = 10
+
 /** Material-tuned presets shared with the `v-artifact-awaken` directive so
  *  bronze, jade and ink cards each get a visually distinct "awakening". */
 export const MATERIAL_PARTICLE_PRESETS: Record<'bronze' | 'jade' | 'ink', ParticleSystemOptions> = {
-  bronze: { colorHue: { min: 35, max: 43 }, saturation: 52, lightness: 68, particleSize: { min: 1.8, max: 4.0 }, sparkleChance: 0.34, curlAmount: { min: 4, max: 9 } },
-  jade: { colorHue: { min: 40, max: 52 }, saturation: 34, lightness: 78, particleSize: { min: 1.5, max: 3.4 }, sparkleChance: 0.42, curlAmount: { min: 3, max: 7 } },
-  ink: { colorHue: { min: 32, max: 44 }, saturation: 28, lightness: 66, particleSize: { min: 1.8, max: 3.8 }, sparkleChance: 0.18, curlAmount: { min: 5, max: 11 } },
+  bronze: { colorHue: { min: 36, max: 42 }, saturation: 36, lightness: 70, particleSize: { min: 1.6, max: 3.2 }, sparkleChance: 0.24, curlAmount: { min: 3, max: 7 } },
+  jade: { colorHue: { min: 42, max: 52 }, saturation: 24, lightness: 78, particleSize: { min: 1.4, max: 2.9 }, sparkleChance: 0.28, curlAmount: { min: 2.5, max: 6 } },
+  ink: { colorHue: { min: 34, max: 42 }, saturation: 18, lightness: 68, particleSize: { min: 1.5, max: 3.0 }, sparkleChance: 0.14, curlAmount: { min: 4, max: 8 } },
 }
 
 export class ParticleSystem {
@@ -64,16 +67,16 @@ export class ParticleSystem {
     this.ctx = ctx
 
     this.options = {
-      particleCount: options.particleCount ?? 12,
-      particleSize: options.particleSize ?? { min: 2, max: 4 },
+      particleCount: Math.min(options.particleCount ?? 6, MAX_ACTIVE_PARTICLES),
+      particleSize: options.particleSize ?? { min: 1.5, max: 3.2 },
       particleLife: options.particleLife ?? { min: 1000, max: 2000 },
-      emissionRadius: options.emissionRadius ?? 60,
-      gravity: options.gravity ?? -0.02,
-      colorHue: options.colorHue ?? { min: 160, max: 170 }, // jade green range
-      saturation: options.saturation ?? 55,
-      lightness: options.lightness ?? 60,
-      curlAmount: options.curlAmount ?? { min: 3, max: 8 },
-      sparkleChance: options.sparkleChance ?? 0.2,
+      emissionRadius: options.emissionRadius ?? 54,
+      gravity: options.gravity ?? -0.015,
+      colorHue: options.colorHue ?? { min: 158, max: 168 }, // restrained jade green range
+      saturation: options.saturation ?? 32,
+      lightness: options.lightness ?? 66,
+      curlAmount: options.curlAmount ?? { min: 2.5, max: 7 },
+      sparkleChance: options.sparkleChance ?? 0.18,
     }
 
     this.resizeCanvas()
@@ -128,13 +131,15 @@ export class ParticleSystem {
   }
 
   emit(count?: number, originX?: number, originY?: number): void {
-    const particleCount = count ?? this.options.particleCount
+    const requested = Math.max(0, Math.floor(count ?? this.options.particleCount))
+    const remainingCapacity = Math.max(0, MAX_ACTIVE_PARTICLES - this.particles.length)
+    const spawnCount = Math.min(requested, remainingCapacity)
 
-    for (let i = 0; i < particleCount; i++) {
+    for (let i = 0; i < spawnCount; i++) {
       this.particles.push(this.createParticle(originX, originY))
     }
 
-    if (!this.isActive) {
+    if (this.particles.length > 0 && !this.isActive) {
       this.start()
     }
   }

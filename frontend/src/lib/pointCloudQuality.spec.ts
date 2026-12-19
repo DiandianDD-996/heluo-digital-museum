@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { POINT_COUNTS, createPointCloudPerformanceMonitor, downgradePointCloudQuality, selectPointCloudPalette, selectPointCloudPointSize, selectPointCloudQuality } from './pointCloudQuality'
+import { POINT_COUNTS, createPointCloudPerformanceMonitor, downgradePointCloudQuality, selectPointCloudMaterialTuning, selectPointCloudPalette, selectPointCloudPointSize, selectPointCloudQuality } from './pointCloudQuality'
 
 describe('point cloud quality', () => {
   it('selects the requested desktop and mobile quality tiers', () => {
@@ -59,5 +59,16 @@ describe('point cloud quality', () => {
     expect(selectPointCloudPalette('fallback', 'dark')).toEqual(mobileDark)
     expect(selectPointCloudPointSize('high', 'dark')).toBeGreaterThan(selectPointCloudPointSize('high', 'light'))
     expect(selectPointCloudPointSize('mobile', 'dark')).toBeGreaterThan(selectPointCloudPointSize('mobile', 'light'))
+  })
+
+  it('disables per-pixel albedo sampling on mobile while keeping curvature gold inlay active', () => {
+    const desktopDark = selectPointCloudMaterialTuning('high', 'dark')
+    const desktopLight = selectPointCloudMaterialTuning('medium', 'light')
+    const mobileDark = selectPointCloudMaterialTuning('mobile', 'dark')
+    expect(desktopDark.albedoMix).toBeGreaterThan(0)
+    expect(desktopLight.albedoMix).toBeGreaterThan(0)
+    expect(mobileDark.albedoMix).toBe(0)
+    expect(mobileDark.curvatureGoldStrength).toBeGreaterThan(0)
+    expect(desktopDark.curvatureGoldStrength).toBeGreaterThan(desktopLight.curvatureGoldStrength)
   })
 })
