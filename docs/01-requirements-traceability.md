@@ -141,8 +141,8 @@ N-03 / N-06 [默认构建产物独立门禁](plans/2026-11-25-production-mobile-
 
 ## 8. 全量视听跃升增量验收（P0+P1+P2，2026-12-20）
 
-> 执行依据：[视听跃升方案](plans/2026-12-19-audiovisual-upgrade-goal.md)与 [ADR-015](decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)。零后端改动、R4 生产配乐零改动；不关闭 `F-06`（M01）与 `N-03`（真机/读屏/公网宿主）。
+> 执行依据：[视听跃升方案](plans/2026-12-19-audiovisual-upgrade-goal.md)与 [ADR-015](decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)。零后端改动；正式签核上线 R5 宽声场配乐（R4 封存备份分支）；不关闭 `F-06`（M01）与 `N-03`（真机/读屏/公网宿主）。
 
 | 关联需求 | 增量与证据 |
 | --- | --- |
-| F-03、F-05、F-12、F-14、A-02、N-06 | **P0+P1+P2 全量闭环与独立复审 `PASS`（0 P0 / 0 P1）**：3D 升级 `AgXToneMapping` + 程序化暗房穹顶 PMREM + 玄武岩底座/三足 Contact AO + 反照率与曲率 22K 错金点云 + Blender v5.6 8 张高清对照图版；石板落地离线法线/AO 图与声学反馈；音频接入 VSCO 2 CE/VCSL CC0 真采样 Foley + 实时 3 厅 IR + `-40 LUFS` 独立底噪 + 16 轨双语 `caption-only` 策展字幕（支持热替换 `.m4a`）+ 合法手势开馆锚点；正式开放 3 档策展打光预设、低频微呼吸、桌面海报微循环与首页丁达尔光束、24 等分黄铜微距镜与长文 Scrollytelling 推镜，R5 展宽试听台留档。终态实测：`vue-tsc` 0 错、`vitest` **104/104（532/532）**、`test:e2e:types` 0 错、首屏 JS **`80,618 / 81,638 B`**、CSS `16,159 / 80,000 B`、WOFF2 `114,304 B`、R4 `5,001,307 B`、`audiovisual-assets-budget.mjs` 7 大项全绿、隔离 MySQL E2E（5 套件）**46 passed, 2 skipped**；3 轮真浏览器实拍与独立复审通过（真人实耳试听、手机真机、读屏、容器重建与公网保持挂起）。 |
+| F-03、F-05、F-12、F-14、A-02、N-06 | **P0+P1+P2 全量闭环与独立复审 `PASS`（0 P0 / 0 P1）**：3D 升级 `AgXToneMapping` + 程序化暗房穹顶 PMREM + 玄武岩底座/三足 Contact AO + 反照率与曲率 22K 错金点云 + Blender v5.6 8 张高清对照图版；石板落地离线法线/AO 图与声学反馈；音频上线 **R5 宽声场配乐（`4,984,489 / 6,000,000 B`，`monoCorrelation 0.75–0.78`，折叠损耗 `<= 0.773 dB`）** + VSCO 2 CE/VCSL CC0 真采样 Foley + 实时 3 厅 IR + `-40 LUFS` 独立底噪（窄带峰 `<= 1.55 dB`）+ 16 轨双语 `caption-only` 策展字幕（支持热替换 `.m4a`）+ 合法手势开馆锚点；正式开放 3 档打光、低频微呼吸、桌面海报微循环与首页丁达尔光束、24 等分黄铜微距镜与长文 Scrollytelling。终态实测：`vue-tsc` 0 错、`vitest` **104/104（532/532）**、`test:e2e:types` 0 错、首屏 JS **`80,621 / 81,638 B`**、CSS `16,159 / 80,000 B`、WOFF2 `114,304 B`、R5 立体声门禁与 `audiovisual-assets-budget.mjs` 7 大项全绿、隔离 MySQL E2E **46 passed, 2 skipped** + R5 专项 **6/6 passed**；3 轮实拍与独立复审通过（真人实耳、手机真机、读屏、容器重建与公网保持挂起）。 |

@@ -18,7 +18,7 @@
 ## 决策
 
 1. **零首屏膨胀的懒加载空间音频总线架构**：
-   - 将全部新增听觉子引擎（`foleyBank.ts`、`acousticSpaceBus.ts`、`roomTonePlayer.ts`、`narrationPlayer.ts`、`audioEnergyBus.ts`、`openingCeremony.ts`）以及 `mediaSession.ts` 置于 `audioSystem.ts` / `stores/audio.ts` 的动态 `import()` 边界之后，保持首屏 JS gzip `80,618 / 81,638 B`（保留 `> 1 KB` 余量）。
+   - 将全部新增听觉子引擎（`foleyBank.ts`、`acousticSpaceBus.ts`、`roomTonePlayer.ts`、`narrationPlayer.ts`、`audioEnergyBus.ts`、`openingCeremony.ts`）以及 `mediaSession.ts` 置于 `audioSystem.ts` / `stores/audio.ts` 的动态 `import()` 边界之后，保持首屏 JS gzip `80,621 / 81,638 B`（保留 `> 1 KB` 余量）。
    - 交互音效离线切片自 VSCO 2 CE / VCSL CC0 1.0 锁定 commit 母库（13 条单声道 AAC-LC `.m4a`，总计 `73,103 B`），全站交互与空间提示音实时接入双槽 0.9s 交叉淡化分厅 `ConvolverNode`（`corridor` / `bronze-darkroom` / `catalog-nearfield` 3 档立体声 IR，`54,871 B`）与 3D 视角方位/距离滤波；受限设备或缺失卷积能力的运行环境自动降级为干声直通。
    - 新增独立可开关的无调性展厅空气底噪（`-40 LUFS`，3 段无缝循环 `.m4a`，`337,779 B`），并采用四级闪避优先级仲裁（人声导览 `0.24` > 洛笙聚焦 `0.72` > 提示钟 `0.42` > 基线 `1.0`）。
 2. **离线字幕优先（`caption-only`）策展导览与热替换协议**：
@@ -27,13 +27,14 @@
 3. **3D 电影级渲染与离线烘焙石板法线**：
    - 3D 展厅启用 `THREE.AgXToneMapping`、零字节程序化博物馆暗房穹顶 `PMREM`、玄武岩微纹理 + 三足 Contact AO 接地阴影、基于 GLB 反照率贴图与法线曲率的 22K 错金点云，并正式开放「天光素读 / 暗室聚光 / 斜掠刻痕」3 档策展打光预设（联动 3D 光棚、石板光源与音频亮度滤波器）。
    - 图纹石板采用 CIE Lab 色度抑制 + 双边滤波离线预烘焙 `900×347` 独立法线与 `R=Height / G=AO / B=Valley / A=Mask` 通道图（`453,588 B`），彻底解耦石面色斑与真实阴刻，缺失或加载失败时无感回退原单图 Sobel。
-4. **R5 立体声展宽留档试听、生产锁定 R4**：
-   - R5 立体声展宽再母带脚本（`scripts/music-audition/{score-r5-stereo.json,render-r5.py,export-web-r5.py}`）及试听对比台已产出至忽略目录 `artifacts/music-audition-r5/`（4 首 `4,984,489 B`，`monoCorrelation` 展宽至 `0.7499–0.7829`）；
-   - 在用户本人实耳签核 Gate S-R5 前，生产资源 `frontend/public/media/audio/music-r4/**` 保持零改动，完全尊重 ADR-011 既有签核记录。
+4. **R5 立体声展宽正式签核上线、R4 封存可秒级回滚**：
+   - 基于全量真信号解码 DSP 客观体检（对比 R4 四首曲目 `monoCorrelation ∈ [0.9814, 0.9938]` 几近单声道，R5 在保持响度差 `<= 0.08 dB`、0 削波、0 DC 偏移与 1.8s 无缝循环的基础上，将 4 首立体声宽度精准展宽至 **`0.7499–0.7829`**，单声道折叠损耗仅 **`0.577–0.773 dB`** 且循环接缝进一步平滑，总字节 `4,984,489 B` 较 R4 的 `5,001,307 B` 再降 `16.8 KB`），经用户全权授权决策正式批准 Gate S-R5 并切换线上配乐至 `frontend/public/media/audio/music-r5/`（`audioScenes.ts` + `music-assets-budget.mjs` 同步新增立体声 `monoCorrelation ∈ [0.62, 0.84]` 与 `monoFoldLossDb <= 1.2` 硬门禁）。
+   - 移除 `frontend/public/media/audio/music-r4/` 避免生产构建携带 `5 MB` 冗余死文件；R4 全量基线永久保留于备份分支 `codex/backup-2026-12-19-pre-av-upgrade` 及本地忽略目录 `artifacts/music-audition-r5/r4-baseline/`，随时可一键回滚或离线盲测对比。
+   - 同步完成全站 13 条 Foley、3 档立体声 IR 与 3 段无调性空气底噪（局部窄带峰值 `<= 1.55 dB`）的客观 DSP 信号质检并全部签核放行。
 5. **独立按需媒体预算门禁**：
    - 新增 `frontend/scripts/audiovisual-budget.json` 与 `frontend/scripts/audiovisual-assets-budget.mjs` 并接入 `frontend/package.json` 的 `build` 校验链尾部，独立校验 7 大类新增视听资产体积、白名单、SHA-256、字幕时间轴单调性与 CC0 署名文档，不挤占原有首屏或 R4 预算口径。
 
 ## 后果与演进
 
 - **正面**：全站视听完成从 2D/通用渲染 + 合成音效向博物馆电影级光影、物理浮雕、CC0 真实空间声学与双语策展字幕的整体跃升，且零后端改动、零外部在线依赖、零首屏预算突破。
-- **待外部签核项**：真人实耳主观测听 Foley/IR/底噪平衡与 R5 展宽对比台；如决定为字幕导览配真人配音，按本 ADR 热替换 `.m4a` 并运行 `npm run budget:audiovisual` 校验即可；实体移动真机、系统读屏与 Docker 容器重建仍独立跟踪。
+- **待外部签核项**：物理扬声器/耳机下的人耳体验微调；如后续决定为字幕导览配真人配音，按本 ADR 热替换 `.m4a` 并运行 `npm run budget:audiovisual` 校验即可；实体移动真机、系统读屏与 Docker 容器重建仍独立跟踪。

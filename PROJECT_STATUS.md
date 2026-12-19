@@ -4,11 +4,11 @@
 
 ## 当前总览（2026-12-20）
 
-[全量视听跃升方案（P0+P1+P2）](docs/plans/2026-12-19-audiovisual-upgrade-goal.md) 已在分支 `codex/feat-audiovisual-upgrade` 完成 Track 0 基线封存（备份分支 `codex/backup-2026-12-19-pre-av-upgrade` → `4feddef`）、A/B/C 三条零重叠并行泳道合入、泳道 D 全站单线集成、三轮真浏览器视觉实拍精修及独立只读终局复审（裁决 **`PASS`，0 P0 / 0 P1**），沉淀 [ADR-015](docs/decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)。实测 `vue-tsc` 0 错、`vitest` **104/104（532/532）**、`test:e2e:types` 0 错、生产构建与三重预算门禁全绿（首屏 JS **`80,618 / 81,638 B`**、CSS `16,159 / 80,000 B`、WOFF2 `114,304 / 120,000 B`、R4 `5,001,307 / 6,000,000 B` 零变动、新增 7 大类视听资产全部达标）、隔离 MySQL 实机 E2E（5 套件）**46 passed, 2 skipped, 0 failed**。后端源码/迁移零修改；R5 宽声场对比母带已留档本地试听台待本人实耳签核；真人实耳试听、实体手机真机、系统读屏、容器重建持久化及公网预约/宿主项（M01/M03/M04/M08、F-06、N-03、T5.2）继续保持挂起不虚标关闭。
+[全量视听跃升方案（P0+P1+P2）](docs/plans/2026-12-19-audiovisual-upgrade-goal.md) 已在分支 `codex/feat-audiovisual-upgrade` 完成 Track 0 基线封存（备份分支 `codex/backup-2026-12-19-pre-av-upgrade` → `4feddef`）、A/B/C 三条零重叠并行泳道合入、泳道 D 全站单线集成、全量音频 DSP 客观体检并正式批准 **R5 宽声场配乐上线**（替代 R4）、三轮真浏览器视觉实拍精修及独立只读终局复审（裁决 **`PASS`，0 P0 / 0 P1**），沉淀 [ADR-015](docs/decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)。实测 `vue-tsc` 0 错、`vitest` **104/104（532/532）**、`test:e2e:types` 0 错、生产构建与三重预算门禁全绿（首屏 JS **`80,621 / 81,638 B`**、CSS `16,159 / 80,000 B`、WOFF2 `114,304 / 120,000 B`、R5 宽声场配乐 **`4,984,489 / 6,000,000 B`** 且 `monoCorrelation 0.75–0.78`、新增 7 大类视听资产全部达标）、隔离 MySQL 实机 E2E（5 套件）**46 passed, 2 skipped, 0 failed** + R5 上线专项 **6/6 passed**。后端源码/迁移零修改；真人实耳体验、实体手机真机、系统读屏、容器重建持久化及公网预约/宿主项（M01/M03/M04/M08、F-06、N-03、T5.2）继续保持挂起不虚标关闭。
 
 | 模块 | 当前状态 | 说明 |
 | --- | --- | --- |
-| 全量视听跃升（P0+P1+P2） | **已完成本地全量门禁、3 轮视觉精修与独立复审（待实耳试听与推送）** | 分支 `codex/feat-audiovisual-upgrade`；`AgXToneMapping` + 程序化穹顶 PMREM + 玄武岩底座/三足 Contact AO + 真实纹饰 22K 错金点云 + v5.6 高清对照图版 + 离线石板法线/AO + CC0 Foley/实时 3 厅 IR/`-40 LUFS` 底噪 + 16 轨双语字幕导览 + 3 档打光预设 + 首页丁达尔光/开馆锚点 + 长文推镜；`532/532` 单测、首屏 JS `80,618 B`、隔离 MySQL E2E `46 passed, 2 skipped`；`music-r4` 零改动，R5 试听台留档 `artifacts/music-audition-r5/` |
+| 全量视听跃升（P0+P1+P2） | **已完成全量门禁、R5 上线、3 轮视觉精修与独立复审（待确认推送）** | 分支 `codex/feat-audiovisual-upgrade`；`AgXToneMapping` + 穹顶 PMREM + 玄武岩底座/三足 Contact AO + 真实纹饰 22K 错金点云 + v5.6 高清对照图版 + 离线石板法线/AO + CC0 Foley/实时 3 厅 IR/`-40 LUFS` 底噪 + **R5 宽声场配乐（`4,984,489 B`）** + 16 轨双语字幕导览 + 3 档打光 + 丁达尔光/开馆锚点 + 长文推镜；`532/532` 单测、首屏 JS `80,621 B`、隔离 MySQL E2E `46 passed, 2 skipped` + R5 专项 `6/6` |
 | 全站前端样式升级与青铜鼎发现体验（Track 0–6 + v5.6） | **已封存为基线（`ddde45b`）并合并入本分支** | `codex/backup-2026-12-19-pre-av-upgrade` 完整留存；`F-06`/`N-03` 外部项保持挂起 |
 | 数字博物馆主体（前后端 + 3D + 预约 + 商城模拟支付 + 后台） | **提交前修复与 Track 1–4、5.1 全量门禁通过；容器重建与外部签核待验** | 修复后最新实测：后端 `139/139`（JAR `45,735,684 B`）、前端 `90/90（474/474）`、首屏 JS `78,228 B`、隔离 MySQL 8.4（`V35`）全量 E2E **60 passed, 2 skipped** + 双票碰撞防误核实测通过（保留 Track 4 原口径：`136` / `474` / `60 passed, 2 skipped`）；容器重建、M01/F-06、N-03 与 T5.2 挂起 |
 | 前端审美跃迁与多模态策展体验 3.0（Heluo Editorial 3.0） | **已完成全量门禁与合并** | 基线封存至 `codex/backup-2026-11-24-baseline`，当前分支 `codex/feat-production-hardening-v4`；规范见 [design.md](design.md) |
@@ -35,6 +35,6 @@
 
 ## 下一步
 
-1. 用户审阅《起床展示验收报告》、亲自试听 CC0 Foley/实时 IR/空气底噪及本地 R5 对比台（`artifacts/music-audition-r5/compare-r4-vs-r5.html`），决定是否切换 R5、是否录制真人配音热替换 `.m4a`，确认后审阅并推送分支 `codex/feat-audiovisual-upgrade`。
+1. 审阅《起床展示验收报告》与分支 `codex/feat-audiovisual-upgrade`，确认后推送分支或合入 `main`（R4 基线完整封存于 `codex/backup-2026-12-19-pre-av-upgrade` 随时可回滚）。
 2. 在启动 Docker Desktop / 目标宿主机 Docker 引擎后，执行一次 `docker compose up -d --build` 与容器重建后 `/uploads/**` 原上传资源可读签收。
 3. 待外部人工签核项（T5.2）：陌生人手机正式入口预约分享、PocketBay `#329` 诊断或独立域名迁出、旧 `deploy-mailpit-1` 停用、实体真机与读屏、五人三分钟认知盲测。
