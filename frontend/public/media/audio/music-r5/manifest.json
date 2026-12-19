@@ -1,16 +1,13 @@
 {
   "schemaVersion": 1,
-  "revision": "r4-approved-web-loop",
-  "date": "2026-11-23",
-  "description": "User-approved R4 scene masters (with CC0 VCSL Eastern accents & 4th movement jade), AAC 96 kbps self-contained loops.",
-  "totalAudioBytes": 5001307,
+  "revision": "r5-approved-web-loop",
+  "date": "2026-12-20",
+  "description": "Approved R5 stereo-widened scene masters (CC0 VSCO 2 CE + VCSL Eastern accents, monoCorrelation 0.75-0.78, monoFoldLoss <= 0.78 dB), AAC 96 kbps self-contained loops.",
+  "totalAudioBytes": 4984489,
   "audioByteBudget": 6000000,
   "gainPolicy": "Original scene gains retained (home 0.80, reading 0.58, bronze 0.72, jade 0.67). No per-track normalization or limiting.",
-  "sourceScoreSha256": "794ffc560238b71a75429fdbb2f2d134e94a869b6c19ef6ca46c99b4ab8b6abd",
-  "sourceRenderReportSha256": "c6911c9e67279415a149b55b770bb19a245471bc4348ca39a530305adebfb090",
-  "sourceSampleManifestSha256": "282bc492a69cbd35021b2380331352bc4ca50085f0d58ae3b8629bfe1f39a7f6",
-  "sourceSampleR4ManifestSha256": "f44a09dd6d183aa63fde8b493e588b00032cce8ed08453d9fb5cd28d78e77959",
-  "exportScriptSha256": "54d7c0c13895db6bf94dc76a64f4442a741e3ffc19870b78f455176e3012a754",
+  "sourceScoreSha256": "d3c910411b0f1262e1397814b7e22e8f2f2c1e255773848ed26824e3f8442886",
+  "exportScriptSha256": "88026ec5e5f8a3ab6f5edf9288b28eb604695cd125bdbe0a3b2822eddf8246ec",
   "encoder": {
     "pythonPackage": "PyAV",
     "pyavVersion": "18.0.0",
@@ -58,8 +55,8 @@
     "id": "CC0-1.0",
     "scope": "All source acoustic recordings (VSCO 2 CE and VCSL)",
     "urls": [
-      "/media/audio/music-r4/LICENSE-CC0-1.0.txt",
-      "/media/audio/music-r4/LICENSE-VCSL-CC0-1.0.txt"
+      "/media/audio/music-r5/LICENSE-CC0-1.0.txt",
+      "/media/audio/music-r5/LICENSE-VCSL-CC0-1.0.txt"
     ],
     "sha256": {
       "LICENSE-CC0-1.0.txt": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673",
@@ -532,22 +529,15 @@
     {
       "id": "home",
       "title": "入馆·河洛晨光",
-      "file": "home-r4.m4a",
-      "url": "/media/audio/music-r4/home-r4.m4a",
+      "file": "home-r5.m4a",
+      "url": "/media/audio/music-r5/home-r5.m4a",
       "mimeType": "audio/mp4",
-      "durationSeconds": 98.2,
-      "bytes": 1203612,
-      "sha256": "a539778f69ebcee1cea8465fb553c76b0528030161fab07cea17681f8896ccee",
       "sampleRate": 44100,
       "channels": 2,
-      "nominalBitRate": 96000,
-      "source": {
-        "file": "01-home-scene-r4.wav",
-        "sha256": "bbd5dea8f4a3e8581377229dddf44322fa0dec21b8b659ef75084ad298bee885",
-        "durationSeconds": 106.0,
-        "integratedLufs": -25.938,
-        "oversampledPeakDbtp": -11.109
-      },
+      "headOffsetSamples": 0,
+      "bytes": 1200225,
+      "sha256": "8866a16d4cf22ef0d7ff890ce261676de5b7ed559d5d082908c7dc0e2c7fc37d",
+      "durationSeconds": 98.2,
       "loop": {
         "method": "tail-folded-into-head-complementary-raised-cosine",
         "nativeLoop": true,
@@ -562,139 +552,118 @@
         "unchangedBodySourceStartSeconds": 1.8,
         "unchangedBodySourceEndSeconds": 98.2,
         "gainAppliedToWholeTrack": 1.0,
-        "pcmSeamAdjacentStep": 0.000274658,
-        "pcmNaturalSourceAdjacentStep": 0.000274658,
+        "pcmSeamAdjacentStep": 0.000213623,
+        "pcmNaturalSourceAdjacentStep": 0.000213623,
         "initialPlaybackAdvice": "Fade in the player briefly; the first 1.8 seconds contain the previous tail and the original opening.",
         "formula": "prefix[i] = tail[i] * (1-w[i]) + originalHead[i] * w[i]; w[i] = (1-cos(pi*i/(N-1)))/2; body is unchanged"
       },
-      "pcmBeforeEncoding": {
-        "durationSeconds": 98.2,
-        "integratedLufs": -25.982,
-        "oversampledPeakDbtp": -11.109,
-        "samplePeakDbfs": -11.115,
-        "clippedSamples": 0,
-        "maximumAdjacentStep": 0.020813,
-        "dcOffset": 1e-08,
-        "monoCorrelation": 0.9858
-      },
       "decoded": {
         "durationSeconds": 98.2,
-        "integratedLufs": -25.999,
-        "oversampledPeakDbtp": -11.179,
-        "samplePeakDbfs": -11.185,
+        "integratedLufs": -25.963,
+        "oversampledPeakDbtp": -8.65,
+        "samplePeakDbfs": -8.656,
         "clippedSamples": 0,
-        "maximumAdjacentStep": 0.0211068,
-        "dcOffset": 3e-07,
-        "monoCorrelation": 0.9862
+        "maximumAdjacentStep": 0.0246763,
+        "dcOffset": 3.3e-07,
+        "monoCorrelation": 0.7829
       },
-      "loudnessDeltaFromSceneLu": -0.061,
-      "container": {
-        "codec": "aac",
-        "sampleRate": 44100,
-        "channels": 2,
-        "containerStartSeconds": 0.0,
-        "containerDurationSeconds": 98.2,
-        "rawDecodedFrames": 4331520,
-        "trimmedTrailingPaddingSamples": 900
-      },
-      "headOffsetSamples": 0,
-      "tailOffsetSamples": 0,
+      "monoFoldLossDb": 0.598,
       "repeatBoundary": {
-        "adjacentStepAcrossRepeat": 0.002575803,
+        "adjacentStepAcrossRepeat": 0.00565115,
         "nearZeroRunAcrossRepeatSeconds": 0.0,
         "nearZeroThresholdDbfs": -90,
         "levels400ms": [
           {
             "relativeStartSeconds": -1.2,
-            "ungatedLufs": -33.701
+            "ungatedLufs": -34.383
           },
           {
             "relativeStartSeconds": -1.1,
-            "ungatedLufs": -33.82
+            "ungatedLufs": -34.815
           },
           {
             "relativeStartSeconds": -1.0,
-            "ungatedLufs": -34.278
+            "ungatedLufs": -35.196
           },
           {
             "relativeStartSeconds": -0.9,
-            "ungatedLufs": -36.101
+            "ungatedLufs": -36.43
           },
           {
             "relativeStartSeconds": -0.8,
-            "ungatedLufs": -38.319
+            "ungatedLufs": -37.576
           },
           {
             "relativeStartSeconds": -0.7,
-            "ungatedLufs": -39.631
+            "ungatedLufs": -38.17
           },
           {
             "relativeStartSeconds": -0.6,
-            "ungatedLufs": -39.527
+            "ungatedLufs": -37.836
           },
           {
             "relativeStartSeconds": -0.5,
-            "ungatedLufs": -38.838
+            "ungatedLufs": -38.205
           },
           {
             "relativeStartSeconds": -0.4,
-            "ungatedLufs": -39.047
+            "ungatedLufs": -38.888
           },
           {
             "relativeStartSeconds": -0.3,
-            "ungatedLufs": -38.805
+            "ungatedLufs": -39.263
           },
           {
             "relativeStartSeconds": -0.2,
-            "ungatedLufs": -38.817
+            "ungatedLufs": -41.212
           },
           {
             "relativeStartSeconds": -0.1,
-            "ungatedLufs": -39.833
+            "ungatedLufs": -40.894
           },
           {
             "relativeStartSeconds": 0.0,
-            "ungatedLufs": -39.799
+            "ungatedLufs": -40.623
           },
           {
             "relativeStartSeconds": 0.1,
-            "ungatedLufs": -38.942
+            "ungatedLufs": -40.391
           },
           {
             "relativeStartSeconds": 0.2,
-            "ungatedLufs": -38.441
+            "ungatedLufs": -39.958
           },
           {
             "relativeStartSeconds": 0.3,
-            "ungatedLufs": -37.934
+            "ungatedLufs": -39.922
           },
           {
             "relativeStartSeconds": 0.4,
-            "ungatedLufs": -37.696
+            "ungatedLufs": -40.069
           },
           {
             "relativeStartSeconds": 0.5,
-            "ungatedLufs": -37.722
+            "ungatedLufs": -40.394
           },
           {
             "relativeStartSeconds": 0.6,
-            "ungatedLufs": -33.839
+            "ungatedLufs": -38.687
           },
           {
             "relativeStartSeconds": 0.7,
-            "ungatedLufs": -29.014
+            "ungatedLufs": -30.62
           },
           {
             "relativeStartSeconds": 0.8,
-            "ungatedLufs": -27.057
+            "ungatedLufs": -27.765
           },
           {
             "relativeStartSeconds": 0.9,
-            "ungatedLufs": -26.189
+            "ungatedLufs": -26.242
           },
           {
             "relativeStartSeconds": 1.0,
-            "ungatedLufs": -26.167
+            "ungatedLufs": -25.508
           }
         ],
         "limit": "PCM repeat simulation; native browser loop scheduling still needs browser verification."
@@ -703,22 +672,15 @@
     {
       "id": "reading",
       "title": "水岸·静读",
-      "file": "reading-r4.m4a",
-      "url": "/media/audio/music-r4/reading-r4.m4a",
+      "file": "reading-r5.m4a",
+      "url": "/media/audio/music-r5/reading-r5.m4a",
       "mimeType": "audio/mp4",
-      "durationSeconds": 103.0,
-      "bytes": 1263399,
-      "sha256": "bf32c8de8bb4f55833578aa299f1d528e98cda4c01250dc70ec884110511defd",
       "sampleRate": 44100,
       "channels": 2,
-      "nominalBitRate": 96000,
-      "source": {
-        "file": "02-reading-scene-r4.wav",
-        "sha256": "766ff93de3f5bf6eb6d1d25075f0e90dafa42bc92d1e11452696e604d3dc39ca",
-        "durationSeconds": 110.0,
-        "integratedLufs": -28.732,
-        "oversampledPeakDbtp": -14.057
-      },
+      "headOffsetSamples": 0,
+      "bytes": 1258609,
+      "sha256": "4f76cb0f2ec5dc66409c83f6152caddcc35f733322169f07af0312f70252a5bf",
+      "durationSeconds": 103.0,
       "loop": {
         "method": "tail-folded-into-head-complementary-raised-cosine",
         "nativeLoop": true,
@@ -733,139 +695,118 @@
         "unchangedBodySourceStartSeconds": 1.8,
         "unchangedBodySourceEndSeconds": 103.0,
         "gainAppliedToWholeTrack": 1.0,
-        "pcmSeamAdjacentStep": 0.001647949,
-        "pcmNaturalSourceAdjacentStep": 0.001647949,
+        "pcmSeamAdjacentStep": 0.001831055,
+        "pcmNaturalSourceAdjacentStep": 0.001831055,
         "initialPlaybackAdvice": "Fade in the player briefly; the first 1.8 seconds contain the previous tail and the original opening.",
         "formula": "prefix[i] = tail[i] * (1-w[i]) + originalHead[i] * w[i]; w[i] = (1-cos(pi*i/(N-1)))/2; body is unchanged"
       },
-      "pcmBeforeEncoding": {
-        "durationSeconds": 103.0,
-        "integratedLufs": -28.719,
-        "oversampledPeakDbtp": -14.057,
-        "samplePeakDbfs": -14.063,
-        "clippedSamples": 0,
-        "maximumAdjacentStep": 0.0126953,
-        "dcOffset": 0.0,
-        "monoCorrelation": 0.9937
-      },
       "decoded": {
         "durationSeconds": 103.0,
-        "integratedLufs": -28.736,
-        "oversampledPeakDbtp": -14.054,
-        "samplePeakDbfs": -14.059,
+        "integratedLufs": -28.731,
+        "oversampledPeakDbtp": -13.816,
+        "samplePeakDbfs": -13.822,
         "clippedSamples": 0,
-        "maximumAdjacentStep": 0.0125624,
-        "dcOffset": 1.1e-07,
-        "monoCorrelation": 0.9938
+        "maximumAdjacentStep": 0.0156275,
+        "dcOffset": 2.3e-07,
+        "monoCorrelation": 0.7499
       },
-      "loudnessDeltaFromSceneLu": -0.004,
-      "container": {
-        "codec": "aac",
-        "sampleRate": 44100,
-        "channels": 2,
-        "containerStartSeconds": 0.0,
-        "containerDurationSeconds": 103.0,
-        "rawDecodedFrames": 4542464,
-        "trimmedTrailingPaddingSamples": 164
-      },
-      "headOffsetSamples": 0,
-      "tailOffsetSamples": 0,
+      "monoFoldLossDb": 0.724,
       "repeatBoundary": {
-        "adjacentStepAcrossRepeat": 0.004888454,
+        "adjacentStepAcrossRepeat": 0.001274394,
         "nearZeroRunAcrossRepeatSeconds": 0.0,
         "nearZeroThresholdDbfs": -90,
         "levels400ms": [
           {
             "relativeStartSeconds": -1.2,
-            "ungatedLufs": -46.719
+            "ungatedLufs": -46.144
           },
           {
             "relativeStartSeconds": -1.1,
-            "ungatedLufs": -45.732
+            "ungatedLufs": -45.432
           },
           {
             "relativeStartSeconds": -1.0,
-            "ungatedLufs": -45.084
+            "ungatedLufs": -44.722
           },
           {
             "relativeStartSeconds": -0.9,
-            "ungatedLufs": -44.874
+            "ungatedLufs": -44.623
           },
           {
             "relativeStartSeconds": -0.8,
-            "ungatedLufs": -44.316
+            "ungatedLufs": -43.936
           },
           {
             "relativeStartSeconds": -0.7,
-            "ungatedLufs": -44.588
+            "ungatedLufs": -44.034
           },
           {
             "relativeStartSeconds": -0.6,
-            "ungatedLufs": -44.515
+            "ungatedLufs": -43.796
           },
           {
             "relativeStartSeconds": -0.5,
-            "ungatedLufs": -44.073
+            "ungatedLufs": -43.5
           },
           {
             "relativeStartSeconds": -0.4,
-            "ungatedLufs": -39.824
+            "ungatedLufs": -40.372
           },
           {
             "relativeStartSeconds": -0.3,
-            "ungatedLufs": -38.049
+            "ungatedLufs": -38.697
           },
           {
             "relativeStartSeconds": -0.2,
-            "ungatedLufs": -37.651
+            "ungatedLufs": -38.102
           },
           {
             "relativeStartSeconds": -0.1,
-            "ungatedLufs": -37.514
+            "ungatedLufs": -37.785
           },
           {
             "relativeStartSeconds": 0.0,
-            "ungatedLufs": -39.469
+            "ungatedLufs": -39.253
           },
           {
             "relativeStartSeconds": 0.1,
-            "ungatedLufs": -42.118
+            "ungatedLufs": -41.211
           },
           {
             "relativeStartSeconds": 0.2,
-            "ungatedLufs": -43.292
+            "ungatedLufs": -42.652
           },
           {
             "relativeStartSeconds": 0.3,
-            "ungatedLufs": -43.74
+            "ungatedLufs": -43.706
           },
           {
             "relativeStartSeconds": 0.4,
-            "ungatedLufs": -43.712
+            "ungatedLufs": -43.884
           },
           {
             "relativeStartSeconds": 0.5,
-            "ungatedLufs": -43.078
+            "ungatedLufs": -43.325
           },
           {
             "relativeStartSeconds": 0.6,
-            "ungatedLufs": -42.383
+            "ungatedLufs": -42.77
           },
           {
             "relativeStartSeconds": 0.7,
-            "ungatedLufs": -42.055
+            "ungatedLufs": -42.511
           },
           {
             "relativeStartSeconds": 0.8,
-            "ungatedLufs": -32.821
+            "ungatedLufs": -32.367
           },
           {
             "relativeStartSeconds": 0.9,
-            "ungatedLufs": -29.517
+            "ungatedLufs": -29.557
           },
           {
             "relativeStartSeconds": 1.0,
-            "ungatedLufs": -27.81
+            "ungatedLufs": -27.91
           }
         ],
         "limit": "PCM repeat simulation; native browser loop scheduling still needs browser verification."
@@ -874,22 +815,15 @@
     {
       "id": "bronze",
       "title": "观器·温金",
-      "file": "bronze-r4.m4a",
-      "url": "/media/audio/music-r4/bronze-r4.m4a",
+      "file": "bronze-r5.m4a",
+      "url": "/media/audio/music-r5/bronze-r5.m4a",
       "mimeType": "audio/mp4",
-      "durationSeconds": 107.6,
-      "bytes": 1320486,
-      "sha256": "c9d57abae56711f2429a47b7ad54bac2266472069cabdbb57aa1bed88685e195",
       "sampleRate": 44100,
       "channels": 2,
-      "nominalBitRate": 96000,
-      "source": {
-        "file": "03-bronze-scene-r4.wav",
-        "sha256": "f814fb01c0d057430dbefd0c9373631191f3d3c0f0182e9d7c4a70adf4d8a95b",
-        "durationSeconds": 115.0,
-        "integratedLufs": -26.854,
-        "oversampledPeakDbtp": -11.6
-      },
+      "headOffsetSamples": 0,
+      "bytes": 1314524,
+      "sha256": "0bb2d81a21e58f841d05100843e41360a962dc0747b429252dea6bda8d2745bd",
+      "durationSeconds": 107.6,
       "loop": {
         "method": "tail-folded-into-head-complementary-raised-cosine",
         "nativeLoop": true,
@@ -904,139 +838,118 @@
         "unchangedBodySourceStartSeconds": 1.8,
         "unchangedBodySourceEndSeconds": 107.6,
         "gainAppliedToWholeTrack": 1.0,
-        "pcmSeamAdjacentStep": 0.001251221,
-        "pcmNaturalSourceAdjacentStep": 0.001251221,
+        "pcmSeamAdjacentStep": 0.001464844,
+        "pcmNaturalSourceAdjacentStep": 0.001464844,
         "initialPlaybackAdvice": "Fade in the player briefly; the first 1.8 seconds contain the previous tail and the original opening.",
         "formula": "prefix[i] = tail[i] * (1-w[i]) + originalHead[i] * w[i]; w[i] = (1-cos(pi*i/(N-1)))/2; body is unchanged"
       },
-      "pcmBeforeEncoding": {
-        "durationSeconds": 107.6,
-        "integratedLufs": -26.833,
-        "oversampledPeakDbtp": -11.6,
-        "samplePeakDbfs": -11.606,
-        "clippedSamples": 0,
-        "maximumAdjacentStep": 0.0215454,
-        "dcOffset": 1e-08,
-        "monoCorrelation": 0.9853
-      },
       "decoded": {
         "durationSeconds": 107.6,
-        "integratedLufs": -26.861,
-        "oversampledPeakDbtp": -11.687,
-        "samplePeakDbfs": -11.692,
+        "integratedLufs": -26.866,
+        "oversampledPeakDbtp": -10.598,
+        "samplePeakDbfs": -10.603,
         "clippedSamples": 0,
-        "maximumAdjacentStep": 0.0215988,
-        "dcOffset": 9e-08,
-        "monoCorrelation": 0.9857
+        "maximumAdjacentStep": 0.0241767,
+        "dcOffset": 2.1e-07,
+        "monoCorrelation": 0.7744
       },
-      "loudnessDeltaFromSceneLu": -0.007,
-      "container": {
-        "codec": "aac",
-        "sampleRate": 44100,
-        "channels": 2,
-        "containerStartSeconds": 0.0,
-        "containerDurationSeconds": 107.6,
-        "rawDecodedFrames": 4745216,
-        "trimmedTrailingPaddingSamples": 56
-      },
-      "headOffsetSamples": 0,
-      "tailOffsetSamples": 0,
+      "monoFoldLossDb": 0.577,
       "repeatBoundary": {
-        "adjacentStepAcrossRepeat": 0.013545688,
+        "adjacentStepAcrossRepeat": 0.00483514,
         "nearZeroRunAcrossRepeatSeconds": 0.0,
         "nearZeroThresholdDbfs": -90,
         "levels400ms": [
           {
             "relativeStartSeconds": -1.2,
-            "ungatedLufs": -29.898
+            "ungatedLufs": -29.809
           },
           {
             "relativeStartSeconds": -1.1,
-            "ungatedLufs": -28.475
+            "ungatedLufs": -28.709
           },
           {
             "relativeStartSeconds": -1.0,
-            "ungatedLufs": -28.434
+            "ungatedLufs": -28.27
           },
           {
             "relativeStartSeconds": -0.9,
-            "ungatedLufs": -28.855
+            "ungatedLufs": -28.806
           },
           {
             "relativeStartSeconds": -0.8,
-            "ungatedLufs": -29.422
+            "ungatedLufs": -29.525
           },
           {
             "relativeStartSeconds": -0.7,
-            "ungatedLufs": -29.951
+            "ungatedLufs": -30.056
           },
           {
             "relativeStartSeconds": -0.6,
-            "ungatedLufs": -29.787
+            "ungatedLufs": -30.244
           },
           {
             "relativeStartSeconds": -0.5,
-            "ungatedLufs": -27.812
+            "ungatedLufs": -28.341
           },
           {
             "relativeStartSeconds": -0.4,
-            "ungatedLufs": -27.264
+            "ungatedLufs": -27.391
           },
           {
             "relativeStartSeconds": -0.3,
-            "ungatedLufs": -27.604
+            "ungatedLufs": -27.5
           },
           {
             "relativeStartSeconds": -0.2,
-            "ungatedLufs": -27.49
+            "ungatedLufs": -27.38
           },
           {
             "relativeStartSeconds": -0.1,
-            "ungatedLufs": -29.414
+            "ungatedLufs": -28.991
           },
           {
             "relativeStartSeconds": 0.0,
-            "ungatedLufs": -30.897
+            "ungatedLufs": -30.815
           },
           {
             "relativeStartSeconds": 0.1,
-            "ungatedLufs": -32.345
+            "ungatedLufs": -32.273
           },
           {
             "relativeStartSeconds": 0.2,
-            "ungatedLufs": -35.211
+            "ungatedLufs": -35.137
           },
           {
             "relativeStartSeconds": 0.3,
-            "ungatedLufs": -36.129
+            "ungatedLufs": -35.331
           },
           {
             "relativeStartSeconds": 0.4,
-            "ungatedLufs": -37.087
+            "ungatedLufs": -35.348
           },
           {
             "relativeStartSeconds": 0.5,
-            "ungatedLufs": -38.293
+            "ungatedLufs": -36.149
           },
           {
             "relativeStartSeconds": 0.6,
-            "ungatedLufs": -38.734
+            "ungatedLufs": -36.658
           },
           {
             "relativeStartSeconds": 0.7,
-            "ungatedLufs": -33.705
+            "ungatedLufs": -33.208
           },
           {
             "relativeStartSeconds": 0.8,
-            "ungatedLufs": -31.666
+            "ungatedLufs": -31.239
           },
           {
             "relativeStartSeconds": 0.9,
-            "ungatedLufs": -31.072
+            "ungatedLufs": -30.645
           },
           {
             "relativeStartSeconds": 1.0,
-            "ungatedLufs": -30.401
+            "ungatedLufs": -30.307
           }
         ],
         "limit": "PCM repeat simulation; native browser loop scheduling still needs browser verification."
@@ -1045,22 +958,15 @@
     {
       "id": "jade",
       "title": "温润·玉石",
-      "file": "jade-r4.m4a",
-      "url": "/media/audio/music-r4/jade-r4.m4a",
+      "file": "jade-r5.m4a",
+      "url": "/media/audio/music-r5/jade-r5.m4a",
       "mimeType": "audio/mp4",
-      "durationSeconds": 99.1,
-      "bytes": 1213810,
-      "sha256": "0f90cbd8e0b0e736e66ce94aa1d57324b0bc2b2074f62627668e1589b5166f71",
       "sampleRate": 44100,
       "channels": 2,
-      "nominalBitRate": 96000,
-      "source": {
-        "file": "04-jade-scene-r4.wav",
-        "sha256": "4ac9ad85ae0051b9a9f04091b30b6bd7fe0fcd358ba7c0d7fb12919f6e8893dc",
-        "durationSeconds": 104.0,
-        "integratedLufs": -27.479,
-        "oversampledPeakDbtp": -12.832
-      },
+      "headOffsetSamples": 0,
+      "bytes": 1211131,
+      "sha256": "78703a3829973f282878c18c5014170f6709a5ab2754169023f5e5127a4e54d3",
+      "durationSeconds": 99.1,
       "loop": {
         "method": "tail-folded-into-head-complementary-raised-cosine",
         "nativeLoop": true,
@@ -1075,139 +981,118 @@
         "unchangedBodySourceStartSeconds": 1.8,
         "unchangedBodySourceEndSeconds": 99.1,
         "gainAppliedToWholeTrack": 1.0,
-        "pcmSeamAdjacentStep": 0.000152588,
-        "pcmNaturalSourceAdjacentStep": 0.000152588,
+        "pcmSeamAdjacentStep": 0.00012207,
+        "pcmNaturalSourceAdjacentStep": 0.00012207,
         "initialPlaybackAdvice": "Fade in the player briefly; the first 1.8 seconds contain the previous tail and the original opening.",
         "formula": "prefix[i] = tail[i] * (1-w[i]) + originalHead[i] * w[i]; w[i] = (1-cos(pi*i/(N-1)))/2; body is unchanged"
       },
-      "pcmBeforeEncoding": {
-        "durationSeconds": 99.1,
-        "integratedLufs": -27.421,
-        "oversampledPeakDbtp": -12.832,
-        "samplePeakDbfs": -12.838,
-        "clippedSamples": 0,
-        "maximumAdjacentStep": 0.0155334,
-        "dcOffset": 0.0,
-        "monoCorrelation": 0.9811
-      },
       "decoded": {
         "durationSeconds": 99.1,
-        "integratedLufs": -27.447,
-        "oversampledPeakDbtp": -12.87,
-        "samplePeakDbfs": -12.875,
+        "integratedLufs": -27.458,
+        "oversampledPeakDbtp": -10.882,
+        "samplePeakDbfs": -10.888,
         "clippedSamples": 0,
-        "maximumAdjacentStep": 0.0157982,
-        "dcOffset": 2.7e-07,
-        "monoCorrelation": 0.9814
+        "maximumAdjacentStep": 0.0181791,
+        "dcOffset": 1e-07,
+        "monoCorrelation": 0.7546
       },
-      "loudnessDeltaFromSceneLu": 0.032,
-      "container": {
-        "codec": "aac",
-        "sampleRate": 44100,
-        "channels": 2,
-        "containerStartSeconds": 0.0,
-        "containerDurationSeconds": 99.1,
-        "rawDecodedFrames": 4370432,
-        "trimmedTrailingPaddingSamples": 122
-      },
-      "headOffsetSamples": 0,
-      "tailOffsetSamples": 0,
+      "monoFoldLossDb": 0.773,
       "repeatBoundary": {
-        "adjacentStepAcrossRepeat": 0.001229799,
+        "adjacentStepAcrossRepeat": 0.000608868,
         "nearZeroRunAcrossRepeatSeconds": 0.0,
         "nearZeroThresholdDbfs": -90,
         "levels400ms": [
           {
             "relativeStartSeconds": -1.2,
-            "ungatedLufs": -41.734
+            "ungatedLufs": -39.986
           },
           {
             "relativeStartSeconds": -1.1,
-            "ungatedLufs": -42.325
+            "ungatedLufs": -40.628
           },
           {
             "relativeStartSeconds": -1.0,
-            "ungatedLufs": -42.913
+            "ungatedLufs": -41.227
           },
           {
             "relativeStartSeconds": -0.9,
-            "ungatedLufs": -43.43
+            "ungatedLufs": -41.734
           },
           {
             "relativeStartSeconds": -0.8,
-            "ungatedLufs": -43.933
+            "ungatedLufs": -42.254
           },
           {
             "relativeStartSeconds": -0.7,
-            "ungatedLufs": -44.356
+            "ungatedLufs": -42.706
           },
           {
             "relativeStartSeconds": -0.6,
-            "ungatedLufs": -44.832
+            "ungatedLufs": -43.211
           },
           {
             "relativeStartSeconds": -0.5,
-            "ungatedLufs": -45.204
+            "ungatedLufs": -43.6
           },
           {
             "relativeStartSeconds": -0.4,
-            "ungatedLufs": -45.691
+            "ungatedLufs": -44.043
           },
           {
             "relativeStartSeconds": -0.3,
-            "ungatedLufs": -46.186
+            "ungatedLufs": -44.527
           },
           {
             "relativeStartSeconds": -0.2,
-            "ungatedLufs": -46.66
+            "ungatedLufs": -45.03
           },
           {
             "relativeStartSeconds": -0.1,
-            "ungatedLufs": -46.814
+            "ungatedLufs": -45.386
           },
           {
             "relativeStartSeconds": 0.0,
-            "ungatedLufs": -46.671
+            "ungatedLufs": -45.37
           },
           {
             "relativeStartSeconds": 0.1,
-            "ungatedLufs": -45.962
+            "ungatedLufs": -44.915
           },
           {
             "relativeStartSeconds": 0.2,
-            "ungatedLufs": -45.111
+            "ungatedLufs": -44.185
           },
           {
             "relativeStartSeconds": 0.3,
-            "ungatedLufs": -44.288
+            "ungatedLufs": -43.771
           },
           {
             "relativeStartSeconds": 0.4,
-            "ungatedLufs": -43.819
+            "ungatedLufs": -43.282
           },
           {
             "relativeStartSeconds": 0.5,
-            "ungatedLufs": -42.9
+            "ungatedLufs": -43.066
           },
           {
             "relativeStartSeconds": 0.6,
-            "ungatedLufs": -41.964
+            "ungatedLufs": -42.89
           },
           {
             "relativeStartSeconds": 0.7,
-            "ungatedLufs": -41.639
+            "ungatedLufs": -42.708
           },
           {
             "relativeStartSeconds": 0.8,
-            "ungatedLufs": -41.951
+            "ungatedLufs": -43.171
           },
           {
             "relativeStartSeconds": 0.9,
-            "ungatedLufs": -42.916
+            "ungatedLufs": -43.96
           },
           {
             "relativeStartSeconds": 1.0,
-            "ungatedLufs": -42.03
+            "ungatedLufs": -41.231
           }
         ],
         "limit": "PCM repeat simulation; native browser loop scheduling still needs browser verification."

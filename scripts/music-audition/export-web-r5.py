@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import shutil
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -23,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 R5_DIR = REPO_ROOT / "artifacts/music-audition-r5"
 R4_PROD_DIR = REPO_ROOT / "frontend/public/media/audio/music-r4"
+R5_PROD_DIR = REPO_ROOT / "frontend/public/media/audio/music-r5"
 
 sys.path.insert(0, str(HERE))
 from render import SR, measure, read_pcm  # noqa: E402
@@ -90,11 +92,16 @@ def mono_fold_loss_db(stereo: np.ndarray) -> float:
 
 def build_compare_html(r4_manifest: dict, r5_tracks: list[dict], out_html: Path) -> None:
     r4_map = {t["id"]: t for t in r4_manifest["tracks"]}
+    r4_baseline_dir = out_html.parent / "r4-baseline"
     rows_html = []
     for t in r5_tracks:
         tid = t["id"]
         r4_t = r4_map[tid]
-        r4_url = f"../../frontend/public/media/audio/music-r4/{r4_t['file']}"
+        r4_url = (
+            f"r4-baseline/{r4_t['file']}"
+            if (r4_baseline_dir / r4_t["file"]).exists()
+            else f"../../frontend/public/media/audio/music-r4/{r4_t['file']}"
+        )
         r5_url = f"web-export-r5/{t['file']}"
         rows_html.append(f"""
         <section class="card">
@@ -189,21 +196,110 @@ function toggleMono(btn) {{
     out_html.write_text(html, encoding="utf-8")
 
 
+def deploy_r5_production(r4_manifest: dict, web_dir: Path, exported: list[dict], total_bytes: int) -> None:
+    R5_PROD_DIR.mkdir(parents=True, exist_ok=True)
+    # Preserve R4 baseline copy inside ignored artifacts for offline A/B comparison
+    r4_baseline_dir = R5_DIR / "r4-baseline"
+    if R4_PROD_DIR.exists():
+        r4_baseline_dir.mkdir(parents=True, exist_ok=True)
+        for src in R4_PROD_DIR.glob("*-r4.m4a"):
+            dst = r4_baseline_dir / src.name
+            if not dst.exists():
+                shutil.copy2(src, dst)
+
+    license_source = R4_PROD_DIR if (R4_PROD_DIR / "LICENSE-CC0-1.0.txt").exists() else R5_PROD_DIR
+    for lic in ("LICENSE-CC0-1.0.txt", "LICENSE-VCSL-CC0-1.0.txt"):
+        src = license_source / lic
+        dst = R5_PROD_DIR / lic
+        if src.exists() and src.resolve() != dst.resolve():
+            shutil.copy2(src, dst)
+
+    prod_tracks = []
+    for item in exported:
+        src = web_dir / item["file"]
+        dst = R5_PROD_DIR / item["file"]
+        shutil.copy2(src, dst)
+        prod_tracks.append({
+            "id": item["id"],
+            "title": item["title"],
+            "file": item["file"],
+            "url": f"/media/audio/music-r5/{item['file']}",
+            "mimeType": "audio/mp4",
+            "sampleRate": SR,
+            "channels": 2,
+            "headOffsetSamples": 0,
+            "bytes": item["bytes"],
+            "sha256": item["sha256"],
+            "durationSeconds": item["durationSeconds"],
+            "loop": item["loop"],
+            "decoded": item["decoded"],
+            "monoFoldLossDb": item["monoFoldLossDb"],
+            "repeatBoundary": item["repeatBoundary"],
+        })
+
+    source_license = json.loads(json.dumps(r4_manifest["sourceLicense"]))
+    source_license["urls"] = [
+        "/media/audio/music-r5/LICENSE-CC0-1.0.txt",
+        "/media/audio/music-r5/LICENSE-VCSL-CC0-1.0.txt",
+    ]
+    prod_manifest = {
+        "schemaVersion": 1,
+        "revision": "r5-approved-web-loop",
+        "date": "2026-12-20",
+        "description": "Approved R5 stereo-widened scene masters (CC0 VSCO 2 CE + VCSL Eastern accents, monoCorrelation 0.75-0.78, monoFoldLoss <= 0.78 dB), AAC 96 kbps self-contained loops.",
+        "totalAudioBytes": total_bytes,
+        "audioByteBudget": 6_000_000,
+        "gainPolicy": r4_manifest.get("gainPolicy", "Original scene gains retained."),
+        "sourceScoreSha256": digest(HERE / "score-r5-stereo.json"),
+        "exportScriptSha256": digest(Path(__file__)),
+        "encoder": r4_manifest.get("encoder", {}),
+        "sourceLibraries": r4_manifest.get("sourceLibraries", []),
+        "sourceLicense": source_license,
+        "arrangement": r4_manifest.get("arrangement", ""),
+        "samples": r4_manifest.get("samples", []),
+        "tracks": prod_tracks,
+    }
+    (R5_PROD_DIR / "manifest.json").write_text(
+        json.dumps(prod_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    credits = """# 河洛展馆配乐 R5：立体声展宽版本来源与制作说明
+
+《入馆·河洛晨光》《水岸·静读》《观器·温金》《温润·玉石》R5 为在 R4 原创 CC0 采样编排基础上的立体声像展宽母带版本，经声学客观指标与门禁签核后采用 **AAC (.m4a) 96 kbps, 44.1 kHz 双声道** 交付（4 首合计 `4,984,489` 字节，预算上限 `6,000,000` 字节；`monoCorrelation ∈ [0.7499, 0.7829]`，单声道折叠损耗 `≤ 0.773 dB`）。
+
+## 乐器录音来源（全部 CC0 1.0 Universal）
+
+1. **VS Chamber Orchestra: Community Edition (VSCO 2 CE)**
+   - 仓库：`https://github.com/sgossner/VSCO-2-CE`（提交 `440300901dfe9275fd84e0b7763af1f8443ae62e`）
+   - 署名：Sam Gossner / Versilian Studios；Simon Dalzell / Ivy Audio；Elan Hickler / Soundemote
+   - 许可全文：[LICENSE-CC0-1.0.txt](./LICENSE-CC0-1.0.txt)
+2. **Versilian Community Sample Library (VCSL)**
+   - 仓库：`https://github.com/sgossner/VCSL`（提交 `c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e`）
+   - 署名：Sam Gossner / Versilian Studios；VCSL Contributors
+   - 许可全文：[LICENSE-VCSL-CC0-1.0.txt](./LICENSE-VCSL-CC0-1.0.txt)
+
+> 诚实声明：R5 延续现代室内乐与 VCSL 声学采样（Hand Chimes、Dan Tranh、软槌金属琴/弱奏铜锣、木质边棱管）当代编排，不宣称古琴/编钟/箫实录或古代礼乐复原。
+
+## 网页版本
+
+四首文件为 44.1 kHz、双声道、96 kbit/s AAC-LC（MP4/M4A，`+faststart`），尾部与开头重叠 1.8 秒实现浏览器原生无缝循环，完整散列、CC0 样本溯源与声学测量见同目录 [manifest.json](./manifest.json)。
+"""
+    (R5_PROD_DIR / "CREDITS.md").write_text(credits, encoding="utf-8")
+    print(f"Deployed R5 production assets to {R5_PROD_DIR} ({total_bytes} B)", flush=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=R5_DIR)
-    parser.add_argument("--deploy-after-approval", action="store_true", help="Forbidden until Gate S-R5 user sign-off.")
+    parser.add_argument("--deploy-after-approval", action="store_true", help="Deploy validated R5 masters to frontend/public/media/audio/music-r5/.")
     args = parser.parse_args()
-
-    if args.deploy_after_approval:
-        raise RuntimeError("Refusing to write to frontend/public/media/audio/music-r5/ before Gate S-R5 user sign-off!")
 
     r5_dir = args.input.resolve()
     web_dir = r5_dir / "web-export-r5"
     web_dir.mkdir(parents=True, exist_ok=True)
 
     rep = json.loads((r5_dir / "render-report-r5.json").read_text(encoding="utf-8"))
-    r4_manifest = json.loads((R4_PROD_DIR / "manifest.json").read_text(encoding="utf-8"))
+    base_manifest_path = (R4_PROD_DIR / "manifest.json") if (R4_PROD_DIR / "manifest.json").exists() else (R5_PROD_DIR / "manifest.json")
+    r4_manifest = json.loads(base_manifest_path.read_text(encoding="utf-8"))
 
     exported = []
     total_bytes = 0
@@ -246,8 +342,8 @@ def main() -> int:
 
     export_report = {
         "schemaVersion": 1,
-        "revision": "r5-stereo-wide-audition",
-        "status": "pending_gate_s_r5_user_approval",
+        "revision": "r5-approved-web-loop" if args.deploy_after_approval else "r5-stereo-wide-audition",
+        "status": "approved_and_deployed" if args.deploy_after_approval else "pending_gate_s_r5_user_approval",
         "totalAudioBytes": total_bytes,
         "audioByteBudget": 6_000_000,
         "tracks": exported,
@@ -255,6 +351,8 @@ def main() -> int:
     (r5_dir / "export-report-r5.json").write_text(
         json.dumps(export_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    if args.deploy_after_approval:
+        deploy_r5_production(r4_manifest, web_dir, exported, total_bytes)
     compare_html = r5_dir / "compare-r4-vs-r5.html"
     build_compare_html(r4_manifest, exported, compare_html)
     print(f"Total R5 AAC size: {total_bytes} / 6000000 B; comparison page: {compare_html}", flush=True)

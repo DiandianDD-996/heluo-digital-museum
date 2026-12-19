@@ -21,9 +21,9 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MANIFEST_PATH = REPO_ROOT / "frontend/public/media/audio/music-r4/manifest.json"
-VSCO_LIC_SRC = REPO_ROOT / "frontend/public/media/audio/music-r4/LICENSE-CC0-1.0.txt"
-VCSL_LIC_SRC = REPO_ROOT / "frontend/public/media/audio/music-r4/LICENSE-VCSL-CC0-1.0.txt"
+MANIFEST_PATH = REPO_ROOT / "frontend/public/media/audio/music-r5/manifest.json"
+VSCO_LIC_SRC = REPO_ROOT / "frontend/public/media/audio/music-r5/LICENSE-CC0-1.0.txt"
+VCSL_LIC_SRC = REPO_ROOT / "frontend/public/media/audio/music-r5/LICENSE-VCSL-CC0-1.0.txt"
 DEFAULT_OUT = REPO_ROOT / "artifacts/music-audition-2026-09-27"
 VSCO_COMMIT = "440300901dfe9275fd84e0b7763af1f8443ae62e"
 VCSL_COMMIT = "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e"

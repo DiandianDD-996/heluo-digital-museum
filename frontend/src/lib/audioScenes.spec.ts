@@ -112,7 +112,7 @@ describe('route soundscapes', () => {
       expect(MUSIC_RECORDINGS[scene]!.gain * 0.62).toBeCloseTo(1)
     }
     expect(MUSIC_RECORDINGS.jade!.track).toBe('jade')
-    expect(MUSIC_RECORDINGS.jade!.src).toBe('/media/audio/music-r4/jade-r4.m4a')
+    expect(MUSIC_RECORDINGS.jade!.src).toBe('/media/audio/music-r5/jade-r5.m4a')
     expect(MUSIC_RECORDINGS.collection!.track).toBe('home')
     expect(MUSIC_RECORDINGS.collection!.gain).toBeLessThan(MUSIC_RECORDINGS.home!.gain)
     expect(MUSIC_RECORDINGS.booking!.track).toBe('reading')

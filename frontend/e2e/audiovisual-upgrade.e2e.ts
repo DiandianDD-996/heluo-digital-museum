@@ -21,12 +21,16 @@ test.describe('全量视听跃升（P0+P1+P2）：桌面端全链路实机验收
     await mkdir(auditDir, { recursive: true })
     const pageErrors: string[] = []
     const stoneMapResponses: Array<{ url: string; status: number }> = []
+    const r5MusicResponses: Array<{ url: string; status: number }> = []
 
     page.on('pageerror', (err) => pageErrors.push(err.message))
     page.on('response', (res) => {
       const url = res.url()
       if (/\/media\/exhibits\/stone\/river-map-stone-(normal|relief-ao)\.webp/i.test(url)) {
         stoneMapResponses.push({ url: new URL(url).pathname, status: res.status() })
+      }
+      if (/\/media\/audio\/music-r5\/[a-z]+-r5\.m4a/i.test(url)) {
+        r5MusicResponses.push({ url: new URL(url).pathname, status: res.status() })
       }
     })
 
@@ -56,6 +60,7 @@ test.describe('全量视听跃升（P0+P1+P2）：桌面端全链路实机验收
     const rulerTrigger = page.getByTestId('acoustic-ruler-trigger')
     await expect(rulerTrigger).toBeVisible()
     await rulerTrigger.click()
+    await expect.poll(() => r5MusicResponses.some((r) => r.url.endsWith('/home-r5.m4a') && (r.status === 200 || r.status === 206)), { timeout: 10_000 }).toBe(true)
 
     // 打开顶部声音面板验证新增「展厅底噪」独立开关
     await page.locator('.audio-toggle').click()

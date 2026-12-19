@@ -9,13 +9,13 @@ export interface MusicRecording {
   gain: number
 }
 
-// These files already contain the approved R4 scene levels (.8 / .58 / .72 / .67).
+// These files already contain the approved R5 stereo-widened scene levels (.8 / .58 / .72 / .67).
 // Compensate for the shared .62 music bus once, rather than also applying
 // the retired synthesizer's instrument gain and making the recordings dim.
 const SCENE_LEVEL = 1 / 0.62
 const recording = (track: MusicTrack, level = 1): MusicRecording => ({
   track,
-  src: `/media/audio/music-r4/${track}-r4.m4a`,
+  src: `/media/audio/music-r5/${track}-r5.m4a`,
   gain: SCENE_LEVEL * level,
 })
 
