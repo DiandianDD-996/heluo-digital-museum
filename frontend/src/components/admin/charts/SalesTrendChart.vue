@@ -8,6 +8,7 @@ import {
   formatWeekdayZh,
   niceTicks,
   pickTickIndices,
+  useCompactChartViewport,
   type ChartPoint,
 } from './chartGeometry'
 
@@ -28,13 +29,15 @@ const uid = useId()
 const barGradId = `sales-bar-grad-${uid}`
 const dotGridId = `sales-dot-grid-${uid}`
 const activeIndex = ref<number | null>(null)
+const isCompact = useCompactChartViewport()
 
-const W = 520
-const H = 198
-const PAD = { top: 22, right: 50, bottom: 26, left: 8 }
-const innerW = W - PAD.left - PAD.right
-const innerH = H - PAD.top - PAD.bottom
-const baselineY = PAD.top + innerH
+const W = computed(() => (isCompact.value ? 350 : 520))
+const H = computed(() => (isCompact.value ? 190 : 198))
+const PAD = { top: 22, right: 54, bottom: 26, left: 8 }
+const innerW = computed(() => W.value - PAD.left - PAD.right)
+const innerH = computed(() => H.value - PAD.top - PAD.bottom)
+const baselineY = computed(() => PAD.top + innerH.value)
+const hasAnySalesData = computed(() => numericData.value.some(d => d.amount > 0 || d.orderCount > 0))
 
 const numericData = computed(() => props.data.map(item => ({
   ...item,
@@ -52,7 +55,7 @@ const yMax = computed(() => Math.max(0, ...numericData.value.map(d => d.amount))
 const ticks = computed(() => niceTicks(yMax.value * 1.12, 4))
 const topTick = computed(() => Math.max(1, ticks.value[ticks.value.length - 1] ?? 40))
 
-const slotWidth = computed(() => innerW / Math.max(1, numericData.value.length))
+const slotWidth = computed(() => innerW.value / Math.max(1, numericData.value.length))
 const barWidth = computed(() => Math.max(3.5, Math.min(13, slotWidth.value * 0.54)))
 
 function xCenter(index: number): number {
@@ -61,7 +64,7 @@ function xCenter(index: number): number {
 
 function yAt(value: number): number {
   const ratio = Math.max(0, Math.min(1, value / topTick.value))
-  return baselineY - ratio * innerH
+  return baselineY.value - ratio * innerH.value
 }
 
 const maPoints = computed<ChartPoint[]>(() => {
@@ -80,13 +83,13 @@ const peakBadge = computed(() => {
   const x = xCenter(bestIdx)
   const y = yAt(best.amount)
   const text = `峰值 ¥${Math.round(best.amount).toLocaleString('zh-CN')}`
-  const pillW = Math.max(66, text.length * 6.5 + 16)
-  const pillX = Math.max(PAD.left, Math.min(PAD.left + innerW - pillW, x - pillW / 2))
+  const pillW = Math.max(76, text.length * 8.5 + 16)
+  const pillX = Math.max(PAD.left, Math.min(PAD.left + innerW.value - pillW, x - pillW / 2))
   const pillY = Math.max(2, y - 22)
   return { x, y, text, pillW, pillX, pillY }
 })
 
-const xTickIndices = computed(() => pickTickIndices(numericData.value.length, numericData.value.length <= 7 ? 7 : 5))
+const xTickIndices = computed(() => pickTickIndices(numericData.value.length, isCompact.value ? 3 : (numericData.value.length <= 7 ? 7 : 5)))
 const activeItem = computed(() => activeIndex.value === null ? null : (numericData.value[activeIndex.value] ?? null))
 
 const tooltipStyle = computed(() => {
@@ -94,7 +97,7 @@ const tooltipStyle = computed(() => {
   const x = xCenter(activeIndex.value)
   const flip = activeIndex.value / Math.max(1, numericData.value.length - 1) > 0.62
   return {
-    left: `${(x / W) * 100}%`,
+    left: `${(x / W.value) * 100}%`,
     transform: flip ? 'translate(-105%, -6px)' : 'translate(12px, -6px)',
   }
 })
@@ -104,8 +107,8 @@ function onPointerMove(event: PointerEvent) {
   if (!target || !numericData.value.length) return
   const rect = target.getBoundingClientRect()
   if (rect.width <= 0) return
-  const svgX = ((event.clientX - rect.left) / rect.width) * W
-  const clamped = Math.max(PAD.left, Math.min(PAD.left + innerW - 1, svgX))
+  const svgX = ((event.clientX - rect.left) / rect.width) * W.value
+  const clamped = Math.max(PAD.left, Math.min(PAD.left + innerW.value - 1, svgX))
   const idx = Math.floor((clamped - PAD.left) / slotWidth.value)
   activeIndex.value = Math.max(0, Math.min(numericData.value.length - 1, idx))
 }
@@ -216,12 +219,16 @@ function onPointerMove(event: PointerEvent) {
 
         <!-- Peak badge when idle -->
         <g v-if="activeIndex === null && peakBadge">
-          <rect :x="peakBadge.pillX" :y="peakBadge.pillY" :width="peakBadge.pillW" height="17" rx="8.5" class="chart-peak-pill-bg chart-peak-pill-bg--gold" />
-          <text :x="peakBadge.pillX + peakBadge.pillW / 2" :y="peakBadge.pillY + 11.8" text-anchor="middle" class="chart-peak-pill-text chart-peak-pill-text--gold">
+          <rect :x="peakBadge.pillX" :y="peakBadge.pillY" :width="peakBadge.pillW" height="19" rx="9.5" class="chart-peak-pill-bg chart-peak-pill-bg--gold" />
+          <text :x="peakBadge.pillX + peakBadge.pillW / 2" :y="peakBadge.pillY + 13" text-anchor="middle" class="chart-peak-pill-text chart-peak-pill-text--gold">
             {{ peakBadge.text }}
           </text>
         </g>
       </svg>
+
+      <div v-if="!hasAnySalesData" class="chart-empty-overlay">
+        <span class="chart-empty-overlay__pill">近 {{ numericData.length }} 天暂无文创成交订单</span>
+      </div>
 
       <div v-if="activeItem" class="admin-chart-tooltip" :style="tooltipStyle" role="status">
         <div class="admin-chart-tooltip__date">

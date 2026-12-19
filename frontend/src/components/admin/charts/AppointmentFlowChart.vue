@@ -7,6 +7,7 @@ import {
   formatWeekdayZh,
   niceTicks,
   pickTickIndices,
+  useCompactChartViewport,
   type ChartPoint,
 } from './chartGeometry'
 
@@ -36,13 +37,15 @@ const showBooked = ref(true)
 const showGap = ref(true)
 const showRate = ref(true)
 const activeIndex = ref<number | null>(null)
+const isCompact = useCompactChartViewport()
 
-const W = 720
-const H = 250
-const PAD = { top: 20, right: 42, bottom: 32, left: 32 }
-const innerW = W - PAD.left - PAD.right
-const innerH = H - PAD.top - PAD.bottom
-const baselineY = PAD.top + innerH
+const W = computed(() => (isCompact.value ? 360 : 720))
+const H = computed(() => (isCompact.value ? 204 : 250))
+const PAD = { top: 20, right: 44, bottom: 32, left: 42 }
+const innerW = computed(() => W.value - PAD.left - PAD.right)
+const innerH = computed(() => H.value - PAD.top - PAD.bottom)
+const baselineY = computed(() => PAD.top + innerH.value)
+const hasAnyAppointmentData = computed(() => props.data.some(d => d.bookedPeople > 0 || d.checkedInPeople > 0))
 
 const yMax = computed(() => {
   let m = 0
@@ -55,7 +58,7 @@ const yMax = computed(() => {
 const ticks = computed(() => niceTicks(yMax.value * 1.08, 4))
 const topTick = computed(() => Math.max(1, ticks.value[ticks.value.length - 1] ?? 40))
 
-const slotWidth = computed(() => innerW / Math.max(1, props.data.length))
+const slotWidth = computed(() => innerW.value / Math.max(1, props.data.length))
 const barWidth = computed(() => Math.max(5, Math.min(18, slotWidth.value * 0.56)))
 
 function xCenter(index: number): number {
@@ -64,15 +67,15 @@ function xCenter(index: number): number {
 
 function yAt(value: number): number {
   const ratio = Math.max(0, Math.min(1, value / topTick.value))
-  return baselineY - ratio * innerH
+  return baselineY.value - ratio * innerH.value
 }
 
 function yAtRate(ratePct: number): number {
   const clamped = Math.max(0, Math.min(100, ratePct))
-  return baselineY - (clamped / 100) * innerH
+  return baselineY.value - (clamped / 100) * innerH.value
 }
 
-const xTickIndices = computed(() => pickTickIndices(props.data.length, props.data.length <= 7 ? 7 : 6))
+const xTickIndices = computed(() => pickTickIndices(props.data.length, isCompact.value ? 3 : (props.data.length <= 7 ? 7 : 6)))
 
 const totals = computed(() => {
   const booked = props.data.reduce((s, d) => s + d.bookedPeople, 0)
@@ -110,7 +113,7 @@ const tooltipStyle = computed(() => {
   const x = xCenter(activeIndex.value)
   const flip = activeIndex.value / Math.max(1, props.data.length - 1) > 0.64
   return {
-    left: `${(x / W) * 100}%`,
+    left: `${(x / W.value) * 100}%`,
     transform: flip ? 'translate(-105%, -6px)' : 'translate(12px, -6px)',
   }
 })
@@ -134,8 +137,8 @@ function onPointerMove(event: PointerEvent) {
   if (!target || !props.data.length) return
   const rect = target.getBoundingClientRect()
   if (rect.width <= 0) return
-  const svgX = ((event.clientX - rect.left) / rect.width) * W
-  const clamped = Math.max(PAD.left, Math.min(PAD.left + innerW - 1, svgX))
+  const svgX = ((event.clientX - rect.left) / rect.width) * W.value
+  const clamped = Math.max(PAD.left, Math.min(PAD.left + innerW.value - 1, svgX))
   const index = Math.floor((clamped - PAD.left) / slotWidth.value)
   activeIndex.value = Math.max(0, Math.min(props.data.length - 1, index))
 }
@@ -346,6 +349,10 @@ function onPointerMove(event: PointerEvent) {
           <circle :cx="activePoint.cx" :cy="activePoint.rateY" r="3.2" class="chart-rate-dot" />
         </g>
       </svg>
+
+      <div v-if="!hasAnyAppointmentData" class="chart-empty-overlay">
+        <span class="chart-empty-overlay__pill">近 {{ data.length }} 天暂无入馆预约记录</span>
+      </div>
 
       <div v-if="activePoint" class="admin-chart-tooltip" :style="tooltipStyle" role="status">
         <div class="admin-chart-tooltip__date">

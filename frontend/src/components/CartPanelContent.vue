@@ -157,8 +157,8 @@ function updateEmail(event: Event) {
     <div v-if="!loggedIn" class="cart-empty-state">
       <svg class="cart-empty-state__art" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <path d="M16 22h32l-3 30H19L16 22Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-        <path d="M24 22v-4a8 8 0 0 1 16 0v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-        <path d="M25 35c3.5-2.5 10.5-2.5 14 0" stroke="var(--accent-bronze)" stroke-width="1.5" stroke-linecap="round" />
+        <path d="M24 22v-5a8 8 0 0 1 16 0v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        <path d="M25 34c3.5 2.5 10.5 2.5 14 0" stroke="var(--accent-bronze)" stroke-width="1.5" stroke-linecap="round" />
       </svg>
       <h3>{{ copy.signInTitle }}</h3>
       <p>{{ copy.signInText }}</p>
@@ -182,7 +182,7 @@ function updateEmail(event: Event) {
     <div v-else-if="!items.length" class="cart-empty-state" :class="{ 'cart-empty-state--receipt': checkoutState === 'success' }">
       <svg v-if="checkoutState !== 'success'" class="cart-empty-state__art" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <path d="M16 22h32l-3 30H19L16 22Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-        <path d="M24 22v-4a8 8 0 0 1 16 0v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        <path d="M24 22v-5a8 8 0 0 1 16 0v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
         <circle cx="32" cy="36" r="3" stroke="var(--accent-bronze)" stroke-width="1.5" />
       </svg>
       <template v-if="pendingCheckout">
@@ -299,7 +299,7 @@ function updateEmail(event: Event) {
           <div><dt>{{ copy.subtotal }}</dt><dd class="font-mono">¥ {{ total }}</dd></div>
           <div><dt>{{ copy.delivery }}</dt><dd>{{ copy.deliveryText }}</dd></div>
           <div class="cart-order-total">
-            <dt>{{ copy.total }} <small>({{ itemCount }} {{ copy.unit }})</small></dt>
+            <dt>{{ copy.total }} <small>· {{ itemCount }} {{ copy.unit }}</small></dt>
             <dd class="font-mono">¥ {{ total }}</dd>
           </div>
         </dl>

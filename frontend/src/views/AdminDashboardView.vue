@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '../styles/07-admin.css'
+import '../styles/admin/dashboard-and-charts.css'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiRequest } from '../lib/api'
@@ -55,6 +56,7 @@ const notice = ref('')
 const rawAnalytics = ref<DashboardAnalyticsPayload | null>(null)
 const guideOverview = ref<GuideOverview | null>(null)
 const receptionSummary = ref<ReceptionSummary | null>(null)
+const categoryCount = ref<number | null>(null)
 
 let abortController: AbortController | undefined
 let loadSeq = 0
@@ -174,13 +176,17 @@ async function loadDashboard() {
       return
     }
     const includeDemo = dataMode.value === 'demo'
-    let [analytics, guide] = await Promise.all([
+    let [analytics, guide, categoryList] = await Promise.all([
       apiGet<DashboardAnalyticsPayload>(`/admin/dashboard/analytics?days=${rangeDays.value}&includeDemo=${includeDemo}`, auth.token, opts),
       canViewGuide.value
         ? apiGet<GuideOverview>('/admin/guide/overview', auth.token, opts).catch(() => null)
         : Promise.resolve(null),
+      canViewCuration.value
+        ? apiGet<unknown[]>('/admin/categories', auth.token, opts).catch(() => null)
+        : Promise.resolve(null),
     ])
     if (seq !== loadSeq) return
+    if (Array.isArray(categoryList)) categoryCount.value = categoryList.length
     if (dataMode.value === 'auto' && !analytics.hasRealTraffic && analytics.hasDemoTraffic) {
       analytics = await apiGet<DashboardAnalyticsPayload>(
         `/admin/dashboard/analytics?days=${rangeDays.value}&includeDemo=true`,
@@ -264,7 +270,7 @@ onBeforeUnmount(() => {
   <AdminShell
     v-if="canViewDashboard"
     title="馆务运营看板"
-    description="实时洞察全馆网站人流、入馆预约承载、文创营收与待办事项。"
+    description="全馆人流、预约与文创待办总览。"
     section="dashboard"
   >
     <template v-if="canViewAnalytics" #header-actions>
@@ -490,7 +496,7 @@ onBeforeUnmount(() => {
               <small>点云与斜射光 →</small>
             </RouterLink>
             <RouterLink to="/admin/categories" class="admin-asset-stat">
-              <strong>分类</strong>
+              <strong>{{ categoryCount !== null ? categoryCount : '--' }}</strong>
               <span>展陈分类体系</span>
               <small>维护中英文导航 →</small>
             </RouterLink>

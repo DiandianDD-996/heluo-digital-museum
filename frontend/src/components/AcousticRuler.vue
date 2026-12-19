@@ -24,11 +24,13 @@ import { useTheme } from '../stores/theme'
 const props = withDefaults(defineProps<{
   variant?: 'hero' | 'darkroom'
   visualMode?: 'solid' | 'points'
+  lightGallery?: boolean
   showPlacard?: boolean
   defaultTrack?: MusicTrack
 }>(), {
   variant: 'hero',
   visualMode: 'solid',
+  lightGallery: false,
   showPlacard: true,
   defaultTrack: 'home',
 })
@@ -66,7 +68,8 @@ let motionQuery: MediaQueryList | undefined
 
 const palette = computed<AcousticRulerPaletteKey>(() => {
   if (props.variant === 'darkroom') {
-    return props.visualMode === 'points' ? 'darkroom-pointcloud' : 'darkroom-bronze'
+    if (props.visualMode === 'points') return 'darkroom-pointcloud'
+    return props.lightGallery ? 'hero-light' : 'darkroom-bronze'
   }
   return isDark.value ? 'hero-dark' : 'hero-light'
 })
@@ -377,14 +380,14 @@ defineExpose({ triggerRipple })
   <div
     ref="rootEl"
     class="acoustic-ruler"
-    :class="[`acoustic-ruler--${variant}`, { 'is-active': audio.isMusicAudible.value }]"
+    :class="[`acoustic-ruler--${variant}`, { 'acoustic-ruler--light-gallery': variant === 'darkroom' && lightGallery, 'is-active': audio.isMusicAudible.value }]"
     :data-ruler-state="rulerState"
     :data-palette="palette"
     :data-raf-active="rafActive ? 'true' : 'false'"
     @pointermove="onPointerMove"
     @pointerleave="onPointerLeave"
   >
-    <span v-if="variant === 'hero'" class="acoustic-ruler__tag font-mono" aria-hidden="true">
+    <span v-if="variant === 'hero' || variant === 'darkroom'" class="acoustic-ruler__tag font-mono" aria-hidden="true">
       {{ t.audio.rulerTag }}
     </span>
 

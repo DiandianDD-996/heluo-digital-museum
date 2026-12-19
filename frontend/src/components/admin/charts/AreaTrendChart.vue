@@ -10,6 +10,7 @@ import {
   isWeekendDate,
   niceTicks,
   pickTickIndices,
+  useCompactChartViewport,
   type ChartPoint,
 } from './chartGeometry'
 
@@ -40,13 +41,15 @@ const showPv = ref(true)
 const showUv = ref(true)
 const activeIndex = ref<number | null>(null)
 const scrubbing = ref(false)
+const isCompact = useCompactChartViewport()
 
-const W = 720
-const H = 292
+const W = computed(() => (isCompact.value ? 360 : 720))
+const H = computed(() => (isCompact.value ? 210 : 292))
 const PAD = { top: 28, right: 46, bottom: 34, left: 8 }
-const innerW = W - PAD.left - PAD.right
-const innerH = H - PAD.top - PAD.bottom
-const baselineY = PAD.top + innerH
+const innerW = computed(() => W.value - PAD.left - PAD.right)
+const innerH = computed(() => H.value - PAD.top - PAD.bottom)
+const baselineY = computed(() => PAD.top + innerH.value)
+const hasAnyTrafficData = computed(() => props.data.some(item => item.pv > 0 || item.uv > 0))
 
 const yMax = computed(() => {
   if (!props.data.length) return 40
@@ -64,24 +67,24 @@ const topTick = computed(() => Math.max(1, ticks.value[ticks.value.length - 1] ?
 
 function xAt(index: number): number {
   const len = props.data.length
-  if (len <= 1) return PAD.left + innerW / 2
-  return PAD.left + (index / (len - 1)) * innerW
+  if (len <= 1) return PAD.left + innerW.value / 2
+  return PAD.left + (index / (len - 1)) * innerW.value
 }
 
 function yAt(value: number): number {
   const ratio = Math.max(0, Math.min(1, value / topTick.value))
-  return baselineY - ratio * innerH
+  return baselineY.value - ratio * innerH.value
 }
 
 const pvPoints = computed<ChartPoint[]>(() => props.data.map((d, i) => ({ x: xAt(i), y: yAt(d.pv) })))
 const uvPoints = computed<ChartPoint[]>(() => props.data.map((d, i) => ({ x: xAt(i), y: yAt(d.uv) })))
 
 const pvLinePath = computed(() => buildMonotoneSplinePath(pvPoints.value))
-const pvAreaPath = computed(() => buildAreaPath(pvPoints.value, baselineY))
+const pvAreaPath = computed(() => buildAreaPath(pvPoints.value, baselineY.value))
 const uvLinePath = computed(() => buildMonotoneSplinePath(uvPoints.value))
-const uvAreaPath = computed(() => buildAreaPath(uvPoints.value, baselineY))
+const uvAreaPath = computed(() => buildAreaPath(uvPoints.value, baselineY.value))
 
-const xTickIndices = computed(() => pickTickIndices(props.data.length, props.data.length <= 7 ? 7 : 6))
+const xTickIndices = computed(() => pickTickIndices(props.data.length, isCompact.value ? 3 : (props.data.length <= 7 ? 7 : 6)))
 
 const totalPv = computed(() => props.data.reduce((sum, item) => sum + item.pv, 0))
 const totalUv = computed(() => props.data.reduce((sum, item) => sum + item.uv, 0))
@@ -91,15 +94,15 @@ const avgLineY = computed(() => yAt(avgPv.value))
 
 const avgPillLayout = computed(() => {
   const text = `日均 ${formatCompactNumber(avgPv.value)}`
-  const width = Math.max(54, text.length * 7 + 16)
-  const yCenter = Math.max(PAD.top + 11, Math.min(baselineY - 12, avgLineY.value))
+  const width = Math.max(64, text.length * 8.6 + 16)
+  const yCenter = Math.max(PAD.top + 11, Math.min(baselineY.value - 24, avgLineY.value))
   return {
     text,
     x: PAD.left + 6,
-    y: yCenter - 9,
+    y: yCenter - 10,
     width,
     textX: PAD.left + 6 + width / 2,
-    textY: yCenter + 3.5,
+    textY: yCenter + 4,
   }
 })
 
@@ -113,12 +116,12 @@ const peakSummary = computed(() => {
   }
   const best = props.data[bestIdx]!
   const low = props.data[lowIdx]!
-  const point = pvPoints.value[bestIdx] ?? { x: PAD.left, y: baselineY }
+  const point = pvPoints.value[bestIdx] ?? { x: PAD.left, y: baselineY.value }
   const badgeText = `峰值 ${best.pv.toLocaleString('zh-CN')}`
-  const pillW = Math.max(66, badgeText.length * 6.8 + 18)
-  const pillX = Math.max(PAD.left + 2, Math.min(PAD.left + innerW - pillW - 2, point.x - pillW / 2))
+  const pillW = Math.max(76, badgeText.length * 8.6 + 18)
+  const pillX = Math.max(PAD.left + 2, Math.min(PAD.left + innerW.value - pillW - 2, point.x - pillW / 2))
   const placeBelow = point.y - 26 < PAD.top
-  const pillY = placeBelow ? point.y + 10 : point.y - 25
+  const pillY = placeBelow ? point.y + 10 : point.y - 26
   return {
     bestIdx,
     best,
@@ -141,7 +144,7 @@ interface WeekendBand {
 const weekendBands = computed<WeekendBand[]>(() => {
   const len = props.data.length
   if (len <= 1) return []
-  const step = innerW / (len - 1)
+  const step = innerW.value / (len - 1)
   const halfStep = step * 0.48
   const bands: WeekendBand[] = []
   let start = -1
@@ -153,7 +156,7 @@ const weekendBands = computed<WeekendBand[]>(() => {
     } else if (!isWknd && start !== -1) {
       const end = i - 1
       const x1 = Math.max(PAD.left, xAt(start) - halfStep)
-      const x2 = Math.min(PAD.left + innerW, xAt(end) + halfStep)
+      const x2 = Math.min(PAD.left + innerW.value, xAt(end) + halfStep)
       if (x2 > x1) {
         bands.push({ x: x1, width: x2 - x1 })
       }
@@ -177,8 +180,8 @@ const activeX = computed(() => activeIndex.value === null ? 0 : xAt(activeIndex.
 const scrubDatePill = computed(() => {
   if (!activeItem.value) return null
   const label = `${formatShortDate(activeItem.value.date)} ${formatWeekdayZh(activeItem.value.date)}`
-  const width = 76
-  const x = Math.max(PAD.left, Math.min(PAD.left + innerW - width, activeX.value - width / 2))
+  const width = 88
+  const x = Math.max(PAD.left, Math.min(PAD.left + innerW.value - width, activeX.value - width / 2))
   return { label, x, width }
 })
 
@@ -187,7 +190,7 @@ const tooltipStyle = computed(() => {
   const ratio = props.data.length <= 1 ? 0.5 : activeIndex.value / (props.data.length - 1)
   const flipLeft = ratio > 0.62
   return {
-    left: `${(activeX.value / W) * 100}%`,
+    left: `${(activeX.value / W.value) * 100}%`,
     transform: flipLeft ? 'translate(-104%, 0)' : 'translate(14px, 0)',
   }
 })
@@ -206,9 +209,9 @@ function updatePointerIndex(clientX: number, target: SVGSVGElement | null) {
   if (!target || !props.data.length) return
   const rect = target.getBoundingClientRect()
   if (rect.width <= 0) return
-  const svgX = ((clientX - rect.left) / rect.width) * W
-  const clamped = Math.max(PAD.left, Math.min(PAD.left + innerW, svgX))
-  const ratio = (clamped - PAD.left) / innerW
+  const svgX = ((clientX - rect.left) / rect.width) * W.value
+  const clamped = Math.max(PAD.left, Math.min(PAD.left + innerW.value, svgX))
+  const ratio = (clamped - PAD.left) / innerW.value
   const index = props.data.length <= 1 ? 0 : Math.round(ratio * (props.data.length - 1))
   activeIndex.value = Math.max(0, Math.min(props.data.length - 1, index))
 }
@@ -412,8 +415,8 @@ function onKeydown(event: KeyboardEvent) {
             :x="avgPillLayout.x"
             :y="avgPillLayout.y"
             :width="avgPillLayout.width"
-            height="18"
-            rx="9"
+            height="20"
+            rx="10"
             class="chart-avg-pill-bg"
           />
           <text :x="avgPillLayout.textX" :y="avgPillLayout.textY" text-anchor="middle" class="chart-avg-pill-text">
@@ -484,13 +487,13 @@ function onKeydown(event: KeyboardEvent) {
             :x="peakSummary.pillX"
             :y="peakSummary.pillY"
             :width="peakSummary.pillW"
-            height="18"
-            rx="9"
+            height="20"
+            rx="10"
             class="chart-peak-pill-bg"
           />
           <text
             :x="peakSummary.pillX + peakSummary.pillW / 2"
-            :y="peakSummary.pillY + 12.5"
+            :y="peakSummary.pillY + 13.5"
             text-anchor="middle"
             class="chart-peak-pill-text"
           >
@@ -518,13 +521,13 @@ function onKeydown(event: KeyboardEvent) {
               :x="scrubDatePill.x"
               :y="baselineY + 6"
               :width="scrubDatePill.width"
-              height="18"
-              rx="9"
+              height="20"
+              rx="10"
               class="chart-scrub-pill-bg"
             />
             <text
               :x="scrubDatePill.x + scrubDatePill.width / 2"
-              :y="baselineY + 18.5"
+              :y="baselineY + 19.5"
               text-anchor="middle"
               class="chart-scrub-pill-text"
             >
@@ -559,6 +562,10 @@ function onKeydown(event: KeyboardEvent) {
           </template>
         </g>
       </svg>
+
+      <div v-if="!hasAnyTrafficData" class="chart-empty-overlay">
+        <span class="chart-empty-overlay__pill">近 {{ data.length }} 天暂无网站访问记录</span>
+      </div>
 
       <div v-if="activeItem" class="admin-chart-tooltip" :style="tooltipStyle" role="status">
         <div class="admin-chart-tooltip__date font-mono">

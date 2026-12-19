@@ -12,6 +12,10 @@ const threeState = vi.hoisted(() => ({
     maxPolarAngle: number
     minAzimuthAngle: number
     minPolarAngle: number
+    getAzimuthalAngle: () => number
+    getPolarAngle: () => number
+    listenToKeyEvents: ReturnType<typeof vi.fn>
+    stopListenToKeyEvents: ReturnType<typeof vi.fn>
   }>,
   renderers: [] as Array<{
     camera?: { position: { x: number; y: number; z: number } }
@@ -97,7 +101,11 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', async () => {
     maxPolarAngle = 0
     minAzimuthAngle = 0
     maxAzimuthAngle = 0
+    getAzimuthalAngle = vi.fn(() => 0)
+    getPolarAngle = vi.fn(() => Math.PI / 2)
     private readonly listeners = new Map<string, Set<() => void>>()
+    listenToKeyEvents = vi.fn((_element: HTMLElement) => undefined)
+    stopListenToKeyEvents = vi.fn()
 
     constructor(_camera: unknown, _element: HTMLElement) { threeState.controls.push(this) }
     update() {}
@@ -703,5 +711,61 @@ describe('ThreeExhibitViewer pointer ownership', () => {
     expect(wrapper.emitted('view-change')?.at(-1)).toEqual(['front'])
     expect(controls.target.y).toBeCloseTo(baseTargetY, 2)
     wrapper.unmount()
+  })
+
+  it('plays the Blender observation path and hands camera control back without a jump', async () => {
+    hidden = false
+    const wrapper = mount(ThreeExhibitViewer, {
+      props: { modelUrl: '/model.glb', coverImageUrl: '/cover.png', alt: '青铜鼎', enablePointCloud: false },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await vi.waitFor(() => expect(threeState.controls).toHaveLength(1))
+    await vi.waitFor(() => expect(threeState.modelLoads).toHaveLength(1))
+    const THREE = await import('three')
+    const scene = new THREE.Group()
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial()))
+    threeState.modelLoads[0]?.({ scene })
+    await flushPromises()
+    threeState.compileResolvers[0]?.()
+    await flushPromises()
+    const canvasRegion = wrapper.get('.three-canvas')
+    expect(canvasRegion.attributes('role')).toBe('region')
+    expect(canvasRegion.attributes('tabindex')).toBe('0')
+    expect(canvasRegion.attributes('aria-describedby')).toBe('three-viewer-keyboard-help')
+    expect(callbacks.size).toBe(1)
+    runFrame(1016)
+
+    const exposed = wrapper.vm as unknown as { playObservationPath: () => void; rotate: () => void }
+    const renderer = threeState.renderers[0]!
+    exposed.rotate()
+    for (const event of ['pointerdown', 'wheel']) {
+      exposed.playObservationPath()
+      expect(canvasRegion.attributes('data-auto-rotate')).toBe('false')
+      runFrame(performance.now() + 2100)
+      const position = { ...renderer.camera!.position }
+      canvasRegion.get('canvas').element.dispatchEvent(new Event(event))
+      expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['interrupted'])
+      runFrame(performance.now() + 2400)
+      expect({ ...renderer.camera!.position }).toEqual(position)
+    }
+    exposed.playObservationPath()
+    expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['playing'])
+    runFrame(1116)
+    const stoppedAt = {
+      x: renderer.camera!.position.x,
+      y: renderer.camera!.position.y,
+      z: renderer.camera!.position.z,
+    }
+
+    canvasRegion.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['interrupted'])
+    runFrame(1216)
+    const before = Math.atan2(stoppedAt.x, stoppedAt.z)
+    const after = Math.atan2(renderer.camera!.position.x, renderer.camera!.position.z)
+    expect(Math.sin(after - before)).toBeCloseTo(Math.sin(-Math.PI / 18), 6)
+    expect(renderer.camera!.position.y).toBeCloseTo(stoppedAt.y, 6)
+    wrapper.unmount()
+    expect(callbacks.size).toBe(0)
   })
 })

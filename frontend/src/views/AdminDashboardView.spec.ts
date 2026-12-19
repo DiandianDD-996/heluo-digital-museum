@@ -128,6 +128,13 @@ beforeEach(() => {
     if (path === '/admin/guide/overview') {
       return Promise.resolve({ enabled: true, usedToday: 12, dailyLimit: 200, inFlight: 0, runtimeMode: 'NORMAL' })
     }
+    if (path === '/admin/categories') {
+      return Promise.resolve([
+        { id: 1, code: 'bronze', name: '青铜礼器' },
+        { id: 2, code: 'jade', name: '玉石意象' },
+        { id: 3, code: 'story', name: '河洛故事' },
+      ])
+    }
     return Promise.resolve({})
   })
 })
@@ -157,6 +164,7 @@ describe('AdminDashboardView', () => {
     expect(wrapper.find('.admin-chart-card--darkroom').exists()).toBe(true)
     expect(wrapper.find('.order-ratio-bar').exists()).toBe(true)
     expect(wrapper.find('.horizon-calendar-grid').exists()).toBe(true)
+    expect(wrapper.get('.admin-asset-stats a[href="/admin/categories"] strong').text()).toBe('3')
   })
 
   it('switches date range and toggles between demo preview and live telemetry', async () => {
@@ -179,7 +187,7 @@ describe('AdminDashboardView', () => {
   it('navigates directly to /admin/slots when clicking an open day in capacity horizon', async () => {
     const { wrapper, router } = await mountDashboard()
 
-    const openDay = wrapper.findAll('.horizon-day').find(btn => !btn.attributes('disabled'))
+    const openDay = wrapper.findAll('.horizon-day').find(btn => !(btn.element as HTMLButtonElement).disabled)
     expect(openDay).toBeTruthy()
     await openDay!.trigger('click')
     await flushPromises()

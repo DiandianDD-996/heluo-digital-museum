@@ -4,16 +4,14 @@ let cartQueue = Promise.resolve()
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { gsap } from 'gsap'
 import MuseumIcon from '../components/MuseumIcon.vue'
 import { apiGet, apiRequest } from '../lib/api'
 import { readPrefetchCache, writePrefetchCache } from '../lib/prefetch'
 import { localizeProductName, localizeProductSummary } from '../lib/contentLocale'
 import { resolveProductPresentation } from '../lib/productPresentation'
 import { mediaSizes, mediaSrcset } from '../lib/responsiveMedia'
-import { createGsapContext, revealFigures, revealSequence, shouldRunGsapReveal } from '../lib/gsap'
 import { useAuthStore } from '../stores/auth'
 import { useLocale } from '../stores/locale'
 import { audioSystem } from '../lib/audioSystem'
@@ -21,6 +19,7 @@ import BottomSheet from '../components/BottomSheet.vue'
 import CartPanelContent, { type CompletedOrderReceipt } from '../components/CartPanelContent.vue'
 import FluidButton from '../components/FluidButton.vue'
 import InlineStatus from '../components/InlineStatus.vue'
+import LoadingSkeleton from '../components/LoadingSkeleton.vue'
 import ProductProvenanceDrawer from '../components/ProductProvenanceDrawer.vue'
 
 interface Product {
@@ -447,19 +446,14 @@ async function checkout() {
 }
 
 const root = ref<HTMLElement | null>(null)
-let gsapContext: ReturnType<typeof createGsapContext>
 
-function setupEntrance() {
-  if (!shouldRunGsapReveal() || !root.value) return
-  gsapContext?.revert()
-  gsapContext = createGsapContext(root.value, () => {
-    revealSequence('[data-motion="shop-intro"] > *', { stagger: 0.03 })
-    revealSequence('[data-motion="shop-panel"] > *', { stagger: 0.03, delay: 0.04 })
-  })
+function canAnimateShopMotion() {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return false
+  if (document.documentElement.dataset.motionTier === 'static') return false
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
 
 onMounted(async () => {
-  setupEntrance()
   const productsPromise = loadProducts()
   await auth.initialize()
   restorePendingCheckout()
@@ -468,17 +462,18 @@ onMounted(async () => {
 })
 
 watch(checkoutState, async (state) => {
-  if (state === 'idle' || !shouldRunGsapReveal()) return
+  if (state === 'idle' || !canAnimateShopMotion()) return
   await nextTick()
-  const panel = root.value?.querySelectorAll<HTMLElement>('.cart-panel [role="status"], .cart-panel .state-panel')
-  if (!panel?.length) return
-  const { offset, duration } = revealFigures()
-  gsap.fromTo(panel, { autoAlpha: 0, y: offset }, {
-    autoAlpha: 1, y: 0, duration, ease: 'power3.out', clearProps: 'opacity,visibility,transform',
+  const panels = root.value?.querySelectorAll<HTMLElement>('.cart-panel [role="status"], .cart-panel .state-panel')
+  if (!panels?.length) return
+  panels.forEach((el) => {
+    if (typeof el.animate !== 'function') return
+    el.animate(
+      [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    )
   })
 })
-
-onBeforeUnmount(() => gsapContext?.revert())
 </script>
 
 <template>
@@ -521,7 +516,12 @@ onBeforeUnmount(() => gsapContext?.revert())
         <InlineStatus v-if="message" kind="success" :message="message" :announce="!mobileCartOpen" />
         <InlineStatus v-else-if="cartPanelError" kind="error" :message="cartPanelError" :announce="!mobileCartOpen" />
 
-        <div v-if="loading" class="state-panel">{{ t.shopText.loading }}</div>
+        <div v-if="loading" class="product-grid product-grid--skeleton" :aria-label="t.shopText.loading">
+          <div v-for="n in 3" :key="n" class="product-card product-card--skeleton">
+            <div class="product-skeleton-media" aria-hidden="true"></div>
+            <LoadingSkeleton :lines="3" compact :label="t.shopText.loading" />
+          </div>
+        </div>
         <section v-else-if="productError" class="state-panel state-panel--action shop-products-state">
           <h2>{{ shopCopy.loadFailed }}</h2>
           <p>{{ productError }}</p>
@@ -556,31 +556,12 @@ onBeforeUnmount(() => gsapContext?.revert())
                 loading="lazy"
                 decoding="async"
               />
-              <span class="product-number font-mono" data-glass="compact">0{{ index + 1 }}</span>
               <span v-if="product.availableStock === 0" class="product-stock-badge product-stock-badge--out">{{ shopCopy.soldOut }}</span>
               <span v-else-if="product.availableStock <= 5" class="product-stock-badge">{{ shopCopy.lowStock }}</span>
-              <button
-                v-if="displayProduct(product).inspirationArtifactThumb"
-                type="button"
-                class="product-motif-chip"
-                data-glass="dark"
-                :aria-label="locale === 'en-US' ? `Open provenance: ${displayProduct(product).inspirationLabelEn}` : `查看溯源：${displayProduct(product).inspirationLabelZh}`"
-                @click="provenanceProduct = product"
-              >
-                <img
-                  :src="displayProduct(product).inspirationArtifactThumb"
-                  :srcset="mediaSrcset(displayProduct(product).inspirationArtifactThumb)"
-                  sizes="48px"
-                  alt=""
-                  aria-hidden="true"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span>{{ locale === 'en-US' ? displayProduct(product).inspirationLabelEn : displayProduct(product).inspirationLabelZh }}</span>
-              </button>
             </div>
 
             <div class="product-copy">
+              <span class="product-number font-mono">NO. 0{{ index + 1 }}</span>
               <h2>{{ displayProduct(product).name }}</h2>
               <p class="product-copy__summary">{{ displayProduct(product).summary }}</p>
               <div class="product-meta">
@@ -589,6 +570,7 @@ onBeforeUnmount(() => gsapContext?.revert())
               </div>
               <FluidButton
                 block
+                variant="secondary"
                 :disabled="product.availableStock === 0 || pendingCheckout !== null || (addingProductId !== null && addingProductId !== product.id)"
                 :loading="addingProductId === product.id"
                 @click="add(product)"
@@ -599,6 +581,7 @@ onBeforeUnmount(() => gsapContext?.revert())
                 type="button"
                 class="product-provenance-btn"
                 data-testid="open-provenance-btn"
+                :aria-label="locale === 'en-US' ? 'Open provenance notes' : '查看溯源手记'"
                 @click="provenanceProduct = product"
               >
                 <span>{{ locale === 'en-US' ? 'Object Provenance & Notes' : '器物纹样溯源 · 策展手记' }}</span>
@@ -719,6 +702,7 @@ onBeforeUnmount(() => gsapContext?.revert())
   font-size: var(--text-sm);
   line-height: 1.75;
   color: var(--ink-muted);
+  text-wrap: pretty;
 }
 
 .shop-category-nav {
@@ -794,25 +778,22 @@ onBeforeUnmount(() => gsapContext?.revert())
 .product-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface-elevated);
-  box-shadow: var(--card-frame-sheen), var(--shadow-xs);
-  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  background: transparent;
   transition: border-color var(--duration-ui) var(--ease-curatorial),
-              box-shadow var(--duration-ui) var(--ease-curatorial),
               transform var(--duration-ui) var(--ease-curatorial);
 }
 
 .product-card:hover {
-  border-color: color-mix(in oklch, var(--accent-bronze) 52%, var(--border-strong));
-  box-shadow: var(--card-frame-sheen), var(--shadow-md);
+  border-bottom-color: color-mix(in oklch, var(--accent-bronze) 60%, var(--border-strong));
   transform: translateY(-2px);
 }
 
 .product-image {
   position: relative;
   aspect-ratio: 4 / 5;
+  border-radius: var(--radius-md);
   background: var(--surface-spotlight), var(--surface-stone-band);
   overflow: hidden;
 }
@@ -853,64 +834,27 @@ onBeforeUnmount(() => gsapContext?.revert())
   }
 }
 
-.product-motif-chip {
-  position: absolute;
-  left: var(--space-3);
-  bottom: var(--space-3);
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  max-width: calc(100% - var(--space-6));
-  min-height: 36px;
-  padding: 0.25rem 0.65rem 0.25rem 0.3rem;
-  border-radius: var(--radius-pill);
-  color: var(--ink-on-dark);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-curatorial),
-              transform var(--duration-fast) var(--ease-curatorial);
+.product-card--skeleton {
+  pointer-events: none;
 }
 
-@media (pointer: coarse) {
-  .product-motif-chip {
-    min-block-size: var(--control-min);
-    min-inline-size: var(--control-min);
-  }
+.product-skeleton-media {
+  aspect-ratio: 4 / 5;
+  background: var(--surface-subtle);
 }
 
-.product-motif-chip:hover {
-  border-color: var(--accent-bronze);
-  transform: translateY(-1px);
-}
-
-.product-motif-chip img {
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
-  object-fit: contain;
-  border-radius: 50%;
-  padding: 2px;
-  background: var(--surface-vitrine);
-}
-
-.product-motif-chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.product-card--skeleton .loading-skeleton {
+  padding: var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .product-number {
-  position: absolute;
-  top: var(--space-3);
-  left: var(--space-3);
-  padding: 0.2rem 0.5rem;
-  border-radius: var(--radius-xs);
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--ink-primary);
+  letter-spacing: 0.1em;
+  color: var(--accent-bronze);
 }
 
 .product-stock-badge {
@@ -958,7 +902,7 @@ onBeforeUnmount(() => gsapContext?.revert())
   flex-direction: column;
   flex: 1 1 auto;
   gap: var(--space-2);
-  padding: var(--space-4) var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-1) var(--space-4);
 }
 
 .product-copy h2 {
@@ -967,12 +911,14 @@ onBeforeUnmount(() => gsapContext?.revert())
   font-weight: 600;
   line-height: 1.35;
   color: var(--ink-primary);
+  text-wrap: pretty;
 }
 
 .product-copy__summary {
   font-size: var(--text-xs);
   line-height: 1.65;
   color: var(--ink-muted);
+  text-wrap: pretty;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1114,15 +1060,15 @@ onBeforeUnmount(() => gsapContext?.revert())
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
-    margin-bottom: var(--space-5);
-    padding: 0.55rem 0.75rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
     background: color-mix(in oklch, var(--surface-canvas) 94%, transparent);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    box-shadow: var(--shadow-xs);
+    box-shadow: none;
   }
 
   .shop-mobile-bar__summary {
@@ -1153,7 +1099,7 @@ onBeforeUnmount(() => gsapContext?.revert())
     min-height: 44px;
     padding: 0 0.95rem;
     border: 1px solid var(--accent-jade);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     background: var(--accent-jade);
     color: var(--accent-jade-ink);
     font-size: var(--text-xs);
@@ -1179,7 +1125,21 @@ onBeforeUnmount(() => gsapContext?.revert())
 @media (max-width: 760px) {
   .shop-page {
     width: calc(100% - 2rem);
-    padding-top: var(--space-6);
+    padding-top: var(--space-4);
+  }
+
+  .shop-intro {
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .shop-intro__head h1 {
+    margin: 0.25rem 0 var(--space-2);
+    font-size: clamp(1.625rem, 6vw, 2rem);
+  }
+
+  .shop-intro__lead {
+    line-height: 1.55;
   }
 
   .shop-category-nav {
@@ -1199,7 +1159,8 @@ onBeforeUnmount(() => gsapContext?.revert())
     gap: var(--space-5);
   }
 
-  .product-image {
+  .product-image,
+  .product-skeleton-media {
     aspect-ratio: 4 / 3;
   }
 }

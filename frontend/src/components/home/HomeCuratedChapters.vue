@@ -63,12 +63,12 @@ function featureCardsFor(locale: string) {
     ? [
         { index: '01', category: 'BRONZE', material: 'bronze' as const, title: '青铜礼器', text: '礼乐承载，制度与信仰', image: '/media/editorial/explore-bronze-jue-user-v2.webp', srcset: '/media/responsive/explore-bronze-jue-user-v2-320w.webp 320w, /media/responsive/explore-bronze-jue-user-v2-640w.webp 640w, /media/responsive/explore-bronze-jue-user-v2-960w.webp 960w', to: '/explore' },
         { index: '02', category: 'JADE', material: 'jade' as const, title: '玉石意象', text: '温润致远，观念与美学', image: '/media/editorial/explore-jade-bi-user-v2.webp', srcset: '/media/responsive/explore-jade-bi-user-v2-320w.webp 320w, /media/responsive/explore-jade-bi-user-v2-640w.webp 640w, /media/responsive/explore-jade-bi-user-v2-960w.webp 960w', to: '/explore' },
-        { index: '03', category: 'RIVER', material: 'ink' as const, title: '河洛故事', text: '从地理到文脉，河洛的千年流转', image: '/media/editorial/heluo-river-map-home-384w-v1.webp', srcset: '/media/editorial/heluo-river-map-home-192w-v1.webp 192w, /media/editorial/heluo-river-map-home-384w-v1.webp 384w, /media/editorial/heluo-river-map-home-640w-v1.webp 640w', to: '/explore' },
+        { index: '03', category: 'RIVER', material: 'ink' as const, title: '河洛故事', text: '从地理到文脉，河洛的千年流转', image: '/media/editorial/heluo-river-map-home-640w-v1.webp', srcset: '/media/editorial/heluo-river-map-home-192w-v1.webp 192w, /media/editorial/heluo-river-map-home-384w-v1.webp 384w, /media/editorial/heluo-river-map-home-640w-v1.webp 640w', to: '/explore' },
       ]
     : [
         { index: '01', category: 'BRONZE', material: 'bronze' as const, title: 'Bronze rituals', text: 'Ritual order and belief', image: '/media/editorial/explore-bronze-jue-user-v2.webp', srcset: '/media/responsive/explore-bronze-jue-user-v2-320w.webp 320w, /media/responsive/explore-bronze-jue-user-v2-640w.webp 640w, /media/responsive/explore-bronze-jue-user-v2-960w.webp 960w', to: '/explore' },
         { index: '02', category: 'JADE', material: 'jade' as const, title: 'Jade imagery', text: 'Ideas and aesthetics', image: '/media/editorial/explore-jade-bi-user-v2.webp', srcset: '/media/responsive/explore-jade-bi-user-v2-320w.webp 320w, /media/responsive/explore-jade-bi-user-v2-640w.webp 640w, /media/responsive/explore-jade-bi-user-v2-960w.webp 960w', to: '/explore' },
-        { index: '03', category: 'RIVER', material: 'ink' as const, title: 'Heluo stories', text: 'A river of cultural memory', image: '/media/editorial/heluo-river-map-home-384w-v1.webp', srcset: '/media/editorial/heluo-river-map-home-192w-v1.webp 192w, /media/editorial/heluo-river-map-home-384w-v1.webp 384w, /media/editorial/heluo-river-map-home-640w-v1.webp 640w', to: '/explore' },
+        { index: '03', category: 'RIVER', material: 'ink' as const, title: 'Heluo stories', text: 'A river of cultural memory', image: '/media/editorial/heluo-river-map-home-640w-v1.webp', srcset: '/media/editorial/heluo-river-map-home-192w-v1.webp 192w, /media/editorial/heluo-river-map-home-384w-v1.webp 384w, /media/editorial/heluo-river-map-home-640w-v1.webp 640w', to: '/explore' },
       ]
 }
 
@@ -192,7 +192,7 @@ function clearAmbientSurface(event: PointerEvent) {
     >
       <header class="home-section-heading">
         <h2 id="curation-title">{{ copy.note }}</h2>
-        <p>{{ copy.themesIntro }}</p>
+        <p class="home-section-heading__sub">{{ copy.themesIntro }}</p>
       </header>
 
       <div class="home-themes__grid">
@@ -214,7 +214,7 @@ function clearAmbientSurface(event: PointerEvent) {
               width="384"
               height="384"
               alt=""
-              loading="lazy"
+              loading="eager"
               decoding="async"
             />
           </div>
@@ -230,6 +230,7 @@ function clearAmbientSurface(event: PointerEvent) {
     <!-- Section 4: Curatorial Visit Invitation Band -->
     <section class="home-visit-wrap home-content">
       <div class="home-visit">
+        <i class="home-visit__rule" aria-hidden="true"></i>
         <div class="home-visit__copy">
           <h2>{{ copy.visitTitle }}</h2>
           <p>{{ copy.visitText }}</p>
@@ -497,7 +498,7 @@ function clearAmbientSurface(event: PointerEvent) {
 .home-closeup__prompt-detail {
   min-height: 3.4em;
   max-width: 52ch;
-  margin-bottom: var(--space-7);
+  margin-bottom: var(--space-6);
   padding: 0;
   border: 0;
   background: transparent;
@@ -592,16 +593,21 @@ function clearAmbientSurface(event: PointerEvent) {
 }
 
 .home-section-heading > p {
-  max-width: 30ch;
+  max-width: 34ch;
   font-size: var(--text-sm);
   line-height: 1.75;
   color: var(--ink-secondary);
+  text-wrap: pretty;
 }
 
 .home-themes__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1.35fr 1fr 1fr;
   gap: var(--space-6);
+}
+
+.home-themes__grid > .home-theme:first-child .home-theme__media {
+  aspect-ratio: 1.35 / 1;
 }
 
 .home-theme {
@@ -641,7 +647,7 @@ function clearAmbientSurface(event: PointerEvent) {
 }
 
 .home-theme__media--panoramic {
-  padding: 0;
+  padding: var(--space-5);
 }
 
 .home-theme__media::after {
@@ -662,17 +668,17 @@ function clearAmbientSurface(event: PointerEvent) {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  -webkit-mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
-  mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
   transition: transform 420ms var(--ease-curatorial);
 }
 
 .home-theme__media--panoramic img {
-  object-fit: cover;
-  object-position: 50% 48%;
-  transform: scale(1.28);
-  -webkit-mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.65) 82%, transparent 100%);
-  mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.65) 82%, transparent 100%);
+  object-fit: contain;
+  object-position: center;
+  transform: none;
+  -webkit-mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 86% 86% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
 }
 
 .home-theme__copy {
@@ -714,7 +720,7 @@ function clearAmbientSurface(event: PointerEvent) {
   }
 
   .home-theme:hover .home-theme__media--panoramic img {
-    transform: scale(1.32);
+    transform: scale(1.03);
   }
 
   .home-theme:hover .home-theme__arrow {
@@ -737,6 +743,16 @@ function clearAmbientSurface(event: PointerEvent) {
   background: transparent;
 }
 
+.home-visit__rule {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--border-strong) 0%, var(--border-hairline) 72%, transparent 100%);
+  transform-origin: left center;
+  pointer-events: none;
+}
+
 .home-visit__copy {
   max-width: 58ch;
 }
@@ -752,6 +768,7 @@ function clearAmbientSurface(event: PointerEvent) {
   font-size: var(--text-sm);
   line-height: 1.75;
   color: var(--ink-secondary);
+  text-wrap: pretty;
 }
 
 .home-visit__cta {
@@ -786,6 +803,10 @@ function clearAmbientSurface(event: PointerEvent) {
 
   .home-themes__grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-themes__grid > .home-theme:first-child .home-theme__media {
+    aspect-ratio: 1 / 1;
   }
 }
 

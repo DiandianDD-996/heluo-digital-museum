@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import MuseumIcon from '../components/MuseumIcon.vue'
-import { gsap } from 'gsap'
 import { apiGet, type ContentPage } from '../lib/api'
 import { artifactPlateTransitionStyle, markActiveArtifactPlate } from '../lib/inkTransitions'
 import { readPrefetchCache, schedulePrefetch, writePrefetchCache } from '../lib/prefetch'
@@ -10,7 +9,6 @@ import { mediaSrcset, mediaSizes } from '../lib/responsiveMedia'
 import { localizedContent, localizeCategoryName } from '../lib/contentLocale'
 import type { ArticleCard, ArtifactCard, Category, SearchResult } from '../lib/content'
 import { useLocale } from '../stores/locale'
-import { createGsapContext, revealBatch, revealFigures, revealSequence, shouldRunGsapReveal } from '../lib/gsap'
 import EditorialCard from '../components/EditorialCard.vue'
 import InlineStatus from '../components/InlineStatus.vue'
 import MuseumSearchField from '../components/MuseumSearchField.vue'
@@ -18,7 +16,7 @@ import MuseumSearchField from '../components/MuseumSearchField.vue'
 const categories = ref<Category[]>([])
 const route = useRoute()
 const router = useRouter()
-const pavilionCover = '/media/editorial/login-pavilion-light-v3.webp'
+const pavilionDarkCover = '/media/editorial/login-pavilion-dark-v3.webp'
 const artifacts = ref<ArtifactCard[]>([])
 const articles = ref<ArticleCard[]>([])
 const searchResults = ref<SearchResult[]>([])
@@ -44,7 +42,7 @@ const copy = computed(() => locale.value === 'en-US' ? {
   title: 'Explore the collection',
   intro: 'Objects, rituals and life along the river.',
   searchLabel: 'Search artifacts or articles',
-  placeholder: 'Search objects, motifs, or stories',
+  placeholder: 'Search objects or motifs',
   hotLabel: 'Suggested:',
   hotTerms: ['Bronze', 'Jade', 'River', 'Pottery'],
   searching: 'Searching...',
@@ -91,7 +89,7 @@ const copy = computed(() => locale.value === 'en-US' ? {
   title: '探索馆藏',
   intro: '器物里的礼序，河流中的日常。',
   searchLabel: '搜索文物或文章',
-  placeholder: '搜索器物、纹样、故事',
+  placeholder: '搜索器物或纹样',
   hotLabel: '热门检索：',
   hotTerms: ['青铜', '玉璧', '河图', '彩陶'],
   searching: '搜索中...',
@@ -142,7 +140,8 @@ const themeDescriptions = computed<Record<string, string>>(() => locale.value ==
 })
 
 const conceptSuffix = /\s*(?:（概念展品）|\(Concept\))$/
-const objectTitle = (artifact: ArtifactCard) => artifactCopy(artifact).title.replace(conceptSuffix, '')
+const displayTitleSuffix = /\s*(?:（(?:概念展品|数字重制|3D\s*数字重制)）|\((?:Concept|Digital\s*Reconstruction)\))$/i
+const objectTitle = (artifact: ArtifactCard) => artifactCopy(artifact).title.replace(displayTitleSuffix, '')
 const isConcept = (artifact: ArtifactCard) => conceptSuffix.test(artifactCopy(artifact).title)
 const categoryName = (category: Pick<Category, 'code' | 'name' | 'nameEn'>) => localizeCategoryName(category, locale.value)
 const categoryDescription = (category: Category) => {
@@ -180,7 +179,7 @@ const articleCountLabel = (count: number) => locale.value === 'en-US'
   ? `${count} ${count === 1 ? 'article' : 'articles'}`
   : `${count} ${copy.value.articles}`
 const editorialArticleMedia: Record<string, string> = {
-  'visit-and-digital-guide': pavilionCover,
+  'visit-and-digital-guide': '/media/editorial/login-pavilion-light-v3.webp',
   'why-negative-space-matters': editorialArtifactMedia['river-map-jade-bi']!,
   'river-as-timeline': editorialArtifactMedia['river-map-pattern-stone']!,
   'how-to-read-bronze': editorialArtifactMedia['heluo-bronze-jue']!,
@@ -208,28 +207,22 @@ function artifactMediaSizes() {
   return `(max-width: 520px) ${mobileWidth}, (max-width: 760px) calc(50vw - 28px), (max-width: 1100px) calc(50vw - 48px), (max-width: 1296px) calc((100vw - 160px) / 3), 379px`
 }
 function articleVisual(article: ArticleCard) {
-  return editorialArticleMedia[article.slug] || article.coverImageUrl || pavilionCover
+  return editorialArticleMedia[article.slug] || article.coverImageUrl || '/media/editorial/login-pavilion-light-v3.webp'
 }
 function searchVisual(item: SearchResult) {
   if (item.type === 'artifact') return editorialArtifactMedia[item.slug] || item.coverImageUrl
-  return editorialArticleMedia[item.slug] || item.coverImageUrl || pavilionCover
+  return editorialArticleMedia[item.slug] || item.coverImageUrl || '/media/editorial/login-pavilion-light-v3.webp'
 }
 
 let contentRequestId = 0
 let searchRequestId = 0
 const root = ref<HTMLElement | null>(null)
-let gsapContext: ReturnType<typeof createGsapContext>
 
-function applyEntrance(selectors: string[], stagger = 0.055) {
-  if (!shouldRunGsapReveal()) return
-  gsapContext?.revert()
-  gsapContext = createGsapContext(root.value, () => {
-    revealSequence(selectors[0] ?? '', { stagger })
-    for (const selector of selectors.slice(1)) revealBatch(selector)
-  })
+function canAnimateExploreGrid() {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return false
+  if (document.documentElement.dataset.motionTier === 'static') return false
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
-
-onMounted(() => applyEntrance(['[data-motion="explore-intro"] > *', '[data-motion="explore-toolbar"]', '[data-motion="explore-theme"]', '[data-motion="explore-story"]']))
 
 let skipNextGridReveal = false
 
@@ -238,19 +231,16 @@ watch([displayArtifacts, articles, searchResults], async () => {
     skipNextGridReveal = false
     return
   }
-  if (!shouldRunGsapReveal()) return
+  if (!canAnimateExploreGrid()) return
   await nextTick()
   const targets = root.value?.querySelectorAll<HTMLElement>('[data-motion="explore-object"], [data-motion="explore-result"]')
   if (!targets?.length) return
-  const { offset } = revealFigures()
-  gsap.fromTo(targets, { autoAlpha: 0.01, y: Math.min(offset, 10) }, {
-    autoAlpha: 1,
-    y: 0,
-    duration: 0.2,
-    stagger: 0.02,
-    ease: 'power3.out',
-    overwrite: 'auto',
-    clearProps: 'opacity,visibility,transform',
+  targets.forEach((el, index) => {
+    if (typeof el.animate !== 'function') return
+    el.animate(
+      [{ opacity: 0.01, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 220, delay: Math.min(index * 18, 120), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+    )
   })
 }, { flush: 'post' })
 
@@ -434,7 +424,6 @@ onBeforeUnmount(() => {
   stopDetailPrefetch()
   contentRequestId += 1
   searchRequestId += 1
-  gsapContext?.revert()
 })
 </script>
 
@@ -562,7 +551,7 @@ onBeforeUnmount(() => {
         </nav>
         <RouterLink class="gallery-text-link gallery-exhibit-link" to="/exhibits">
           <span>{{ copy.exhibitLink }}</span>
-          <MuseumIcon name="top-right" />
+          <MuseumIcon name="right" />
         </RouterLink>
       </div>
 
@@ -618,7 +607,7 @@ onBeforeUnmount(() => {
                 </p>
                 <div class="gallery-object__title-row">
                   <h3>{{ objectTitle(artifact) }}</h3>
-                  <MuseumIcon name="top-right" class="gallery-object__arrow" />
+                  <MuseumIcon name="right" class="gallery-object__arrow" />
                 </div>
                 <p v-if="isFeaturedArtifact(index) && artifactCopy(artifact).summary" class="gallery-object__summary">
                   {{ artifactCopy(artifact).summary }}
@@ -696,8 +685,33 @@ onBeforeUnmount(() => {
               @focus="beginDetailPrefetch('article', article.slug, articleVisual(article))"
             >
               <div class="gallery-story__media">
+                <template v-if="article.slug === 'visit-and-digital-guide'">
+                  <img
+                    v-if="!failedImages.has(articleVisual(article))"
+                    class="gallery-story__img--light"
+                    :src="articleVisual(article)"
+                    :srcset="mediaSrcset(articleVisual(article))"
+                    sizes="(max-width: 520px) 96px, 220px"
+                    alt=""
+                    loading="eager"
+                    decoding="async"
+                    @error="failedImages.add(articleVisual(article))"
+                  />
+                  <img
+                    v-if="!failedImages.has(pavilionDarkCover)"
+                    class="gallery-story__img--dark"
+                    :src="pavilionDarkCover"
+                    :srcset="mediaSrcset(pavilionDarkCover)"
+                    sizes="(max-width: 520px) 96px, 220px"
+                    alt=""
+                    loading="eager"
+                    decoding="async"
+                    @error="failedImages.add(pavilionDarkCover)"
+                  />
+                  <span v-else-if="failedImages.has(articleVisual(article))" class="gallery-image-fallback"><MuseumIcon name="picture" /><span class="sr-only">{{ copy.imageUnavailable }}</span></span>
+                </template>
                 <img
-                  v-if="articleVisual(article) && !failedImages.has(articleVisual(article))"
+                  v-else-if="articleVisual(article) && !failedImages.has(articleVisual(article))"
                   :src="articleVisual(article)"
                   :srcset="mediaSrcset(articleVisual(article))"
                   sizes="(max-width: 520px) 96px, 220px"
@@ -765,41 +779,66 @@ onBeforeUnmount(() => {
 .gallery-intro__search-wrap {
   display: grid;
   gap: 0.625rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .gallery-hot-terms {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem 0.5rem;
+  gap: 0.25rem 0.5rem;
   font-size: var(--text-xs);
   color: var(--ink-muted);
 }
 
 .gallery-hot-terms button {
-  min-height: 36px;
-  padding: 0 0.75rem;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-pill);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink-secondary);
   font-size: var(--text-xs);
+  white-space: nowrap;
   cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-curatorial);
+}
+
+.gallery-hot-terms button::before {
+  content: '';
+  position: absolute;
+  inset: 2px 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  pointer-events: none;
   transition: border-color var(--duration-fast) var(--ease-curatorial),
-              background-color var(--duration-fast) var(--ease-curatorial),
-              color var(--duration-fast) var(--ease-curatorial);
+              background-color var(--duration-fast) var(--ease-curatorial);
 }
 
 .gallery-hot-terms button:hover {
+  color: var(--ink-primary);
+}
+
+.gallery-hot-terms button:hover::before {
   border-color: var(--accent-bronze);
   background: var(--accent-bronze-soft);
-  color: var(--ink-primary);
 }
 
 @media (pointer: coarse) {
   .gallery-hot-terms button {
     min-block-size: var(--control-min);
-    min-inline-size: var(--control-min);
+    min-inline-size: 56px;
+    padding: 0 0.9rem;
+  }
+
+  .gallery-hot-terms button::before {
+    inset: 6px 0;
   }
 }
 
@@ -925,19 +964,18 @@ onBeforeUnmount(() => {
 .gallery-object {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface-elevated);
-  box-shadow: var(--card-frame-sheen), var(--shadow-xs);
-  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
   transition: border-color var(--duration-ui) var(--ease-curatorial),
-              box-shadow var(--duration-ui) var(--ease-curatorial),
               transform var(--duration-ui) var(--ease-curatorial);
 }
 
 .gallery-object:hover {
-  border-color: color-mix(in oklch, var(--accent-bronze) 52%, var(--border-strong));
-  box-shadow: var(--card-frame-sheen), var(--shadow-md);
+  border-bottom-color: color-mix(in oklch, var(--accent-bronze) 60%, var(--border-strong));
   transform: translateY(-2px);
 }
 
@@ -948,6 +986,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
   background-color: var(--surface-vitrine);
   background-image: var(--surface-vitrine-spotlight);
   background-repeat: no-repeat;
@@ -1003,7 +1043,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   flex: 1 1 auto;
   gap: 0.375rem;
-  padding: var(--space-4) var(--space-5) var(--space-5);
+  padding: var(--space-3) 0 var(--space-4);
 }
 
 .gallery-object__meta {
@@ -1063,6 +1103,8 @@ onBeforeUnmount(() => {
   grid-column: span 2;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  padding-bottom: var(--space-5);
 }
 
 .gallery-object--featured .gallery-object__media {
@@ -1076,11 +1118,11 @@ onBeforeUnmount(() => {
 .gallery-object--featured .gallery-object__caption {
   position: relative;
   min-width: 0;
-  padding: var(--space-6) var(--space-6);
+  padding: var(--space-3) 0;
   justify-content: center;
   gap: var(--space-3);
-  border-left: 1px solid var(--border-hairline);
-  background: var(--surface-elevated);
+  border-left: 0;
+  background: transparent;
 }
 
 .gallery-object--featured .gallery-object__period {
@@ -1202,19 +1244,17 @@ onBeforeUnmount(() => {
   color: var(--ink-secondary);
 }
 
-/* ── Theme Pathways Band (Warm Limestone Architectural Band) ── */
+/* ── Theme Pathways Band (Open Flat Typographic Track) ── */
 .gallery-themes {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-6);
-  margin-top: clamp(4rem, 7vw, 5.5rem);
-  padding: clamp(2rem, 4vw, 3rem);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xl);
-  background: var(--surface-stone-band);
-  background-image: var(--pattern-brocade);
-  background-repeat: repeat;
-  background-size: 48px 48px;
+  gap: var(--space-5);
+  margin-top: clamp(3.5rem, 6vw, 5rem);
+  padding: clamp(2.5rem, 4vw, 3.5rem) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  border-radius: 0;
+  background: transparent;
 }
 
 .gallery-themes__intro {
@@ -1334,6 +1374,18 @@ onBeforeUnmount(() => {
   background: var(--surface-plinth);
 }
 
+.gallery-story__img--dark {
+  display: none;
+}
+
+:global(html[data-theme="dark"]) .gallery-story__img--light {
+  display: none;
+}
+
+:global(html[data-theme="dark"]) .gallery-story__img--dark {
+  display: block;
+}
+
 .gallery-story__media img {
   width: 100%;
   height: 100%;
@@ -1418,6 +1470,8 @@ onBeforeUnmount(() => {
     grid-column: auto;
     display: flex;
     flex-direction: column;
+    gap: 0;
+    padding-bottom: 0;
   }
 
   .gallery-object--featured .gallery-object__media {
@@ -1427,13 +1481,37 @@ onBeforeUnmount(() => {
   }
 
   .gallery-object--featured .gallery-object__caption {
-    padding: var(--space-4) var(--space-5) var(--space-5);
+    padding: var(--space-3) 0 var(--space-4);
     border-left: 0;
-    border-top: 1px solid var(--border-hairline);
+    border-top: 0;
+  }
+
+  .gallery-toolbar {
+    align-items: stretch;
+    gap: var(--space-1) var(--space-4);
+    margin-bottom: var(--space-6);
+    padding-bottom: var(--space-1);
   }
 
   .gallery-filters {
-    gap: var(--space-2) var(--space-4);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+    gap: 0 var(--space-4);
+    max-width: 100%;
+  }
+
+  .gallery-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .gallery-filters button {
+    padding: 0 0.125rem;
+  }
+
+  .gallery-filters button::after {
+    bottom: 4px;
   }
 
   .gallery-themes__links {
@@ -1456,6 +1534,24 @@ onBeforeUnmount(() => {
 
   .gallery-story__body h3 {
     font-size: var(--text-md);
+  }
+}
+
+@media (max-width: 480px) {
+  .gallery-filters {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 0.125rem var(--space-3);
+    white-space: normal;
+  }
+
+  .gallery-filters button {
+    min-height: 44px;
+    font-size: 0.8125rem;
+  }
+
+  .gallery-filters button::after {
+    bottom: 6px;
   }
 }
 

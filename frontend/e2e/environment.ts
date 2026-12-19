@@ -14,7 +14,9 @@ const metadata = process.env.HELUO_QUALITY_ENV_FILE
   ? resolve(process.env.HELUO_QUALITY_ENV_FILE)
   : fileURLToPath(new URL('../../artifacts/sitewide-quality/current-environment.json', import.meta.url))
 export const qualityEnvironment = JSON.parse(readFileSync(metadata, 'utf8')) as QualityEnvironment
-const target = new URL(qualityEnvironment.baseURL)
+const baseURL = process.env.HELUO_QUALITY_BASE_URL ?? qualityEnvironment.baseURL
+const target = new URL(baseURL)
 if (!['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)) {
   throw new Error('Business E2E requires the isolated loopback quality environment.')
 }
+qualityEnvironment.baseURL = baseURL

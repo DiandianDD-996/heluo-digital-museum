@@ -316,7 +316,7 @@ onBeforeUnmount(() => {
           <span>操作</span>
         </div>
 
-        <article v-for="item in items" :key="item.id" data-glass="compact">
+        <article v-for="item in items" :key="item.id">
           <div class="admin-record-status">
             <StatusBadge :status="item.status" />
           </div>

@@ -104,7 +104,11 @@ onBeforeUnmount(() => { requestVersion++; controller?.abort() })
       <div>
         <p class="eyebrow">{{ locale === 'en-US' ? 'VISIT ARCHIVE' : 'VISIT ARCHIVE · 参观档案' }}</p>
         <h2 id="profile-appointments-title">{{ locale === 'en-US' ? 'Visit bookings' : '预约记录' }}</h2>
-        <p class="profile-record-count">{{ locale === 'en-US' ? `${total} bookings` : `共 ${total} 条预约` }}</p>
+        <p class="profile-record-count">
+          {{ loading
+            ? (locale === 'en-US' ? 'Loading…' : '正在读取…')
+            : (locale === 'en-US' ? `${total} bookings` : `共 ${total} 条预约`) }}
+        </p>
       </div>
       <button class="profile-record-retry" type="button" :disabled="loading || cancellingId !== null" @click="load()" :aria-label="locale === 'en-US' ? 'Refresh visit bookings' : '刷新预约记录'">
         <MuseumIcon name="refresh-left" />

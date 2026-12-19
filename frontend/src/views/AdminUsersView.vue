@@ -339,7 +339,7 @@ onBeforeUnmount(() => {
           <span>操作</span>
         </div>
 
-        <article v-for="item in items" :key="item.id" data-glass="compact">
+        <article v-for="item in items" :key="item.id">
           <div class="admin-record-status">
             <StatusBadge :status="item.status" />
           </div>
@@ -511,9 +511,9 @@ onBeforeUnmount(() => {
   gap: 0.45rem;
   margin: 0;
   padding: 0.75rem;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
-  background: var(--surface-sunken);
+  background: var(--surface-subtle);
 }
 
 .admin-role-fieldset legend {
@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
 .admin-role-option b {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--ink);
+  color: var(--ink-primary);
 }
 
 .admin-role-option small {

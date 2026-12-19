@@ -1,3 +1,4 @@
+@layer views {
 .luosheng-root {
   position: fixed;
   right: var(--space-5);
@@ -58,7 +59,7 @@
   place-items: center;
   width: 2rem;
   height: 2rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--guide-metal);
   background: color-mix(in oklch, var(--guide-metal) 14%, var(--guide-paper));
   color: var(--guide-metal);
@@ -71,7 +72,7 @@
 .luosheng-fab__dot {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--guide-signal);
 }
 
@@ -145,17 +146,24 @@
 .luosheng-context-bar__dot {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--guide-signal);
   flex-shrink: 0;
 }
 
 .luosheng-context-bar__ideas {
   flex-shrink: 0;
-  padding: 0.18rem 0.6rem;
-  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.25rem 0.72rem;
+  border: 6px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--guide-paper);
+  background-color: var(--guide-paper);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   color: var(--guide-ink);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -163,7 +171,7 @@
 }
 
 .luosheng-context-bar__ideas:hover {
-  border-color: var(--guide-metal);
+  box-shadow: inset 0 0 0 1px var(--guide-metal);
 }
 
 .luosheng-ideas-drawer {
@@ -193,15 +201,20 @@
   right: 0.85rem;
   bottom: 0.65rem;
   z-index: 3;
-  min-height: 32px;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--guide-metal);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.25rem 0.85rem;
+  border: 5px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--guide-paper);
+  background-color: var(--guide-paper);
+  background-clip: padding-box;
   color: var(--guide-ink);
   font-size: var(--text-xs);
   font-weight: 600;
-  box-shadow: var(--shadow-sm);
+  box-shadow: inset 0 0 0 1px var(--guide-metal), var(--shadow-sm);
   cursor: pointer;
 }
 
@@ -231,11 +244,17 @@
 }
 
 .luosheng-header-btn {
-  min-height: 36px;
-  padding: 0 0.7rem;
-  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border: 4px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--guide-paper);
+  background-color: var(--guide-paper);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   color: var(--guide-muted);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -244,11 +263,11 @@
 
 .luosheng-header-btn:hover {
   color: var(--guide-ink);
-  border-color: var(--guide-metal);
+  box-shadow: inset 0 0 0 1px var(--guide-metal);
 }
 
 .luosheng-header-btn--close {
-  min-width: 36px;
+  min-width: 44px;
   padding: 0;
   font-size: 1.25rem;
   line-height: 1;
@@ -283,22 +302,28 @@
 
 .luosheng-intent-chip {
   flex-shrink: 0;
-  min-height: 32px;
-  padding: 0.22rem 0.72rem;
-  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.25rem 0.85rem;
+  border: 6px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--guide-paper);
+  background-color: var(--guide-paper);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   color: var(--guide-ink);
   font-size: var(--text-xs);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-curatorial), background var(--duration-fast) var(--ease-curatorial);
+  transition: box-shadow var(--duration-fast) var(--ease-curatorial), background-color var(--duration-fast) var(--ease-curatorial);
 }
 
 .luosheng-intent-chip:hover:not(:disabled) {
-  border-color: var(--guide-signal);
-  background: color-mix(in oklch, var(--guide-signal) 10%, var(--guide-paper));
+  box-shadow: inset 0 0 0 1px var(--guide-signal);
+  background-color: color-mix(in oklch, var(--guide-signal) 10%, var(--guide-paper));
 }
 
 .luosheng-intent-chip:disabled {
@@ -521,4 +546,5 @@
   .luosheng-intent-chip {
     transition: none;
   }
+}
 }

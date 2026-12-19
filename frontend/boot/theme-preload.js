@@ -4,7 +4,7 @@
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#12110f' : '#f7faf8')
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0c1015' : '#f9f6f0')
     // Match HomeView's mobile picture source without warming it on deep links.
     if (location.pathname === '/' && matchMedia('(max-width: 760px)').matches) {
       const hero = document.createElement('link')

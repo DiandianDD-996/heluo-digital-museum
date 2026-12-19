@@ -358,7 +358,7 @@ onBeforeUnmount(() => {
         <div v-else-if="items.length === 0" class="state-panel">{{ showDeleted ? '回收站为空。' : '暂无内容，点击右上角「新建」开始编写第一篇草稿。' }}</div>
         <div v-else class="admin-list admin-list--content">
           <div class="admin-list-head" aria-hidden="true"><span>状态</span><span>内容与路径</span><span>双语</span><span>分类</span><span>更新时间</span><span>操作</span></div>
-          <article v-for="(item, index) in items" :key="item.id" data-glass="compact">
+          <article v-for="(item, index) in items" :key="item.id">
             <div class="admin-record-status"><StatusBadge :status="item.deleted ? 'DISABLED' : item.status" /></div>
             <div class="admin-record-copy">
               <div class="admin-record-title">

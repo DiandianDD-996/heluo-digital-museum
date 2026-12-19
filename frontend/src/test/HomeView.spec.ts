@@ -54,7 +54,7 @@ describe('HomeView', () => {
 
     const cardImages = wrapper.findAll('.home-theme img')
     expect(cardImages[0]?.attributes('src')).toBe('/media/editorial/explore-bronze-jue-user-v2.webp')
-    expect(cardImages[2]?.attributes('src')).toBe('/media/editorial/heluo-river-map-home-384w-v1.webp')
+    expect(cardImages[2]?.attributes('src')).toBe('/media/editorial/heluo-river-map-home-640w-v1.webp')
     expect(cardImages.every(image => {
       const srcset = image.attributes('srcset') ?? ''
       return srcset.includes('640w') && (srcset.includes('192w') || srcset.includes('320w'))

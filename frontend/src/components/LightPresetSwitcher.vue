@@ -102,7 +102,7 @@ function choose(id: LightPresetId) {
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs, 0.75rem);
   font-weight: 600;
   cursor: pointer;
@@ -161,7 +161,7 @@ function choose(id: LightPresetId) {
   min-height: 38px;
   padding: 0 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: color-mix(in oklch, var(--surface-subtle) 78%, transparent);
   color: var(--ink-secondary);
   font-size: var(--text-xs, 0.75rem);

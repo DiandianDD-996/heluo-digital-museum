@@ -24,10 +24,10 @@ describe('dark theme cohesion contract (Heluo Editorial 2.0 Nocturne Gallery)', 
 
   it('defines Cold Obsidian Gallery OKLCH dark surface hierarchy and champagne-gold/patina actions without muddy brown', () => {
     const darkBlock = tokens.slice(tokens.indexOf('html[data-theme="dark"]'))
-    expect(darkBlock).toContain('--surface-canvas: oklch(12.2% 0.006 238)')
-    expect(darkBlock).toContain('--surface-subtle: oklch(14.8% 0.007 238)')
-    expect(darkBlock).toContain('--surface-elevated: oklch(17.6% 0.008 238)')
-    expect(darkBlock).toContain('--surface-plinth: oklch(14.2% 0.007 238)')
+    expect(darkBlock).toContain('--surface-canvas: oklch(14.5% 0.006 238)')
+    expect(darkBlock).toContain('--surface-subtle: oklch(17.5% 0.007 238)')
+    expect(darkBlock).toContain('--surface-elevated: oklch(21.0% 0.008 238)')
+    expect(darkBlock).toContain('--surface-plinth: oklch(16.0% 0.007 238)')
     expect(darkBlock).toContain('--pattern-yunlei:')
     expect(darkBlock).toContain('--pattern-brocade:')
     expect(darkBlock).toContain('--pattern-plinth-lattice:')

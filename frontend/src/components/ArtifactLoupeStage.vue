@@ -280,8 +280,8 @@ function containTab(event: KeyboardEvent) {
   max-height: 484px;
   object-fit: contain;
   border-radius: var(--radius-xs);
-  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
-  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
   filter: drop-shadow(0 20px 28px var(--plinth-contact-shadow));
 }
 
@@ -347,7 +347,7 @@ function containTab(event: KeyboardEvent) {
   align-items: center;
   min-height: 44px;
   padding: 0 0.8rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--ink-on-dark);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -428,7 +428,7 @@ function containTab(event: KeyboardEvent) {
   display: inline-flex;
   padding: 3px;
   border: 1px solid oklch(92% 0.008 232 / 0.18);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: oklch(14% 0.007 238 / 0.85);
 }
 
@@ -437,7 +437,7 @@ function containTab(event: KeyboardEvent) {
   min-height: 44px;
   padding: 0 0.75rem;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink-on-dark-muted);
   font-family: var(--font-mono);

@@ -78,7 +78,7 @@ const copy = computed(() => locale.value === 'en-US' ? {
   downloadIcs: 'Calendar (.ics)',
   print: 'Print',
   statusMap: {
-    PENDING: 'ISSUED',
+    PENDING: 'PENDING',
     CONFIRMED: 'CONFIRMED',
     COMPLETED: 'ADMITTED',
     CANCELLED: 'VOID',
@@ -101,7 +101,7 @@ const copy = computed(() => locale.value === 'en-US' ? {
   downloadIcs: '加入日历',
   print: '打印',
   statusMap: {
-    PENDING: '已签发',
+    PENDING: '待确认',
     CONFIRMED: '已确认',
     COMPLETED: '已入馆',
     CANCELLED: '已作废',
@@ -569,15 +569,15 @@ function onPrint() {
   display: grid;
   grid-template-rows: 1fr 1fr;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   margin-top: 0.35rem;
   border: 1.5px solid oklch(58% 0.165 26);
   border-radius: 2px;
   background: oklch(50% 0.155 26 / 0.20);
   color: oklch(70% 0.165 26);
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.04em;

@@ -8,6 +8,8 @@ import { createWorldSamplingSurfaces } from '../lib/pointCloudGeometry'
 import { createDisposalScope, runInTimeSlices, yieldToMainThread } from '../lib/exhibitLifecycle'
 import { POINT_COUNTS, createPointCloudPerformanceMonitor, selectPointCloudPalette, selectPointCloudPointSize, selectPointCloudQuality, type PointCloudQuality, type PointCloudTheme } from '../lib/pointCloudQuality'
 import { applyDeadZone, exponentialStep, readPointerMotionCapabilities, resolveExhibitPointerPolicy, selectEffectiveMotionTier, selectPointerMotionTier, type MotionTier } from '../lib/pointerMotion'
+import observationPathSource from '../lib/exhibit-data/heluoDingObservationPath.json'
+import { observedExhibitView, parseExhibitObservationPath, sampleExhibitObservationPath } from '../lib/exhibitCameraPath'
 import { useLocale } from '../stores/locale'
 
 type DisplayMode = 'solid' | 'points'
@@ -18,6 +20,8 @@ type PointCloudState = 'idle' | 'loading' | 'ready' | 'error'
 type OpacityMaterial = Material & { opacity: number; transparent: boolean; depthWrite: boolean }
 type PointCloudAnimationState = 'solid' | 'points-idle' | 'mode-transition' | 'fallback'
 type PointCloudTransition = { fromMix: number; toMix: number; fromGather: number; toGather: number; gatherArc: number; start: number; duration: number }
+type ObservationTransition = { fromCamera: Vector3; fromTarget: Vector3; fromFov: number; start: number; alignDuration: number }
+const observationPath = parseExhibitObservationPath(observationPathSource)
 
 const THREE_FIRST_FRAME_MARK = 'heluo-three-first-frame-ready'
 const THREE_FIRST_FRAME_EVENT = 'heluo:three-first-frame-ready'
@@ -40,6 +44,8 @@ const emit = defineEmits<{
   (event: 'state-change', value: ViewerRuntimeState): void
   (event: 'point-cloud-state', value: PointCloudState): void
   (event: 'user-interact'): void
+  (event: 'observation-path-state', value: 'playing' | 'complete' | 'interrupted'): void
+  (event: 'observation-direction', value: 'side' | 'back' | null): void
 }>()
 
 interface ProjectedPin {
@@ -83,10 +89,10 @@ watch(() => [props.showSpatialGuide, props.tourFocusMode, props.activePart] as c
 const { locale } = useLocale()
 const viewerCopy = computed(() => locale.value === 'zh-CN' ? {
   unsupported: '当前浏览器不支持 WebGL，已为你保留展项封面和说明。', loadFailed: '3D 模型暂时无法加载，已切换为展项封面和文字说明。你可以稍后重试。', unavailable: '互动 3D 展项暂时不可用，已切换为展项封面和文字说明。你可以稍后重试。',
-  aria: '的可旋转 3D 模型', loading: '正在构建数字展项…', retry: '重试加载', contextLost: '3D 显示连接已中断，展项封面和说明仍可查看。请重试加载。',
+  aria: '的可旋转 3D 模型。聚焦后可用方向键旋转，Page Up 和 Page Down 调整距离。', keyboardHelp: '键盘操作：聚焦此展项后，使用方向键旋转；使用 Page Up 和 Page Down 调整观看距离。', loading: '正在构建数字展项…', retry: '重试加载', contextLost: '3D 显示连接已中断，展项封面和说明仍可查看。请重试加载。',
 } : {
   unsupported: 'This browser does not support WebGL. The exhibit cover and notes remain available.', loadFailed: 'The 3D model could not be loaded. The exhibit cover and notes are shown instead. Please try again later.', unavailable: 'The interactive 3D exhibit is temporarily unavailable. The cover and notes are shown instead. Please try again later.',
-  aria: ' — rotatable 3D model', loading: 'Building the digital exhibit…', retry: 'Try again', contextLost: 'The 3D display connection was interrupted. The exhibit cover and notes remain available. Please retry.',
+  aria: ' — rotatable 3D model. Focus here and use the arrow keys to rotate, or Page Up and Page Down to adjust distance.', keyboardHelp: 'Keyboard controls: focus this exhibit, then use the arrow keys to rotate and Page Up or Page Down to adjust viewing distance.', loading: 'Building the digital exhibit…', retry: 'Try again', contextLost: 'The 3D display connection was interrupted. The exhibit cover and notes remain available. Please retry.',
 })
 
 const container = ref<HTMLDivElement | null>(null)
@@ -98,6 +104,9 @@ let controlsRef: OrbitControls | undefined
 let cameraRef: PerspectiveCamera | undefined
 let targetRef: Vector3 | undefined
 let cameraTransition: { from: Vector3; to: Vector3; fromTarget: Vector3; toTarget: Vector3; start: number; duration: number } | undefined
+let observationTransition: ObservationTransition | undefined
+let restoreDampingAfterObservation = false
+let lastReportedView: ViewName | undefined
 let pointerInteractionRef: { pause: (duration?: number) => void } | undefined
 let changeMode: (mode: DisplayMode) => void = () => undefined
 let quality: PointCloudQuality = 'medium'
@@ -141,8 +150,9 @@ function isSoftwareWebGLRenderer(): boolean {
     const rendererName = String(
       (debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) ?? '',
     )
-    gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return /swiftshader|llvmpipe|software|microsoft basic render/i.test(rendererName)
+    probe.width = 0
+    probe.height = 0
+    return /swiftshader|llvmpipe|software|microsoft basic render|warp|lavapipe/i.test(rendererName)
   } catch {
     return false
   }
@@ -188,18 +198,29 @@ function transitionCamera(nextPosition: Vector3, nextTarget: Vector3, options: {
   }
   controlsRef.update()
 }
+function cancelCameraMotion(notify = true) {
+  cameraTransition = undefined
+  const wasObserving = observationTransition !== undefined
+  observationTransition = undefined
+  if (restoreDampingAfterObservation && controlsRef) controlsRef.enableDamping = true
+  restoreDampingAfterObservation = false
+  if (wasObserving && notify) emit('observation-path-state', 'interrupted')
+}
 function setView(name: ViewName, options: { animated?: boolean } = {}) {
   if (!cameraRef || !controlsRef || !targetRef) return
+  cancelCameraMotion()
   pointerInteractionRef?.pause(560)
   const [x, y, z] = views[name]
   const distanceScale = selectExhibitCameraDistanceScale({ width: window.innerWidth })
   const nextTarget = targetRef.clone()
   const nextPosition = cameraRef.position.clone().set(nextTarget.x + x * distanceScale, nextTarget.y + y * distanceScale, nextTarget.z + z * distanceScale)
   transitionCamera(nextPosition, nextTarget, options)
+  lastReportedView = name
   emit('view-change', name)
 }
 function focusPart(part: FocusPart, options: { animated?: boolean } = {}) {
   if (!cameraRef || !controlsRef || !targetRef) return
+  cancelCameraMotion()
   pointerInteractionRef?.pause(560)
   const preset = partPresets[part]
   const distanceScale = selectExhibitCameraDistanceScale({ width: window.innerWidth })
@@ -212,6 +233,7 @@ function focusPart(part: FocusPart, options: { animated?: boolean } = {}) {
     syncAutoRotateState()
   }
   transitionCamera(nextPosition, nextTarget, options)
+  lastReportedView = preset.view
   emit('part-focus', part)
   emit('view-change', preset.view)
 }
@@ -220,12 +242,14 @@ function syncAutoRotateState() {
 }
 function rotate() {
   if (!controlsRef) return
+  cancelCameraMotion()
   pointerInteractionRef?.pause(360)
   controlsRef.autoRotate = !controlsRef.autoRotate
   syncAutoRotateState()
 }
 function zoomBy(factor: number) {
   if (!cameraRef || !controlsRef) return
+  cancelCameraMotion()
   pointerInteractionRef?.pause(320)
   cameraRef.position.copy(controlsRef.target.clone().add(cameraRef.position.clone().sub(controlsRef.target).multiplyScalar(factor)))
   controlsRef.update()
@@ -237,8 +261,52 @@ function resetView() {
   syncAutoRotateState()
   setView('front', { animated: true })
 }
-function setMode(mode: DisplayMode) { changeMode(mode) }
-defineExpose({ rotate, zoomIn, zoomOut, resetView, setView, focusPart, setMode })
+function playObservationPath() {
+  if (!cameraRef || !controlsRef) return
+  cancelCameraMotion()
+  controlsRef.autoRotate = false
+  syncAutoRotateState()
+  pointerInteractionRef?.pause(7000)
+  if (!observationPath || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setObservationView('back', false)
+    emit('observation-path-state', 'complete')
+    return
+  }
+  cameraTransition = undefined
+  observationTransition = {
+    fromCamera: cameraRef.position.clone(),
+    fromTarget: controlsRef.target.clone(),
+    fromFov: cameraRef.fov,
+    start: performance.now(),
+    alignDuration: 420,
+  }
+  restoreDampingAfterObservation = controlsRef.enableDamping
+  controlsRef.enableDamping = false
+  emit('observation-path-state', 'playing')
+}
+function cancelObservationPath() { cancelCameraMotion() }
+function setObservationView(poseId: 'side' | 'back', animated = true) {
+  if (!cameraRef || !controlsRef || !targetRef) return
+  cancelCameraMotion()
+  controlsRef.autoRotate = false
+  syncAutoRotateState()
+  pointerInteractionRef?.pause(560)
+  const view: ViewName = poseId === 'side' ? 'left' : 'back'
+  const pose = observationPath?.frames.find((frame) => frame.id === poseId)
+  if (!pose) return setView(view, { animated })
+  const distanceScale = selectExhibitCameraDistanceScale({ width: window.innerWidth })
+  const nextTarget = targetRef.clone().set(...pose.target)
+  const nextPosition = cameraRef.position.clone().set(
+    pose.target[0] + (pose.camera[0] - pose.target[0]) * distanceScale,
+    pose.target[1] + (pose.camera[1] - pose.target[1]) * distanceScale,
+    pose.target[2] + (pose.camera[2] - pose.target[2]) * distanceScale,
+  )
+  transitionCamera(nextPosition, nextTarget, { animated })
+  lastReportedView = view
+  emit('view-change', view)
+}
+function setMode(mode: DisplayMode) { cancelCameraMotion(); changeMode(mode) }
+defineExpose({ rotate, zoomIn, zoomOut, resetView, setView, focusPart, setMode, playObservationPath, cancelObservationPath, setObservationView })
 
 async function initialize() {
   const version = ++initializationVersion
@@ -252,6 +320,9 @@ async function initialize() {
     resources.dispose()
     if (cleanup === disposeRuntime) {
       cameraTransition = undefined
+      observationTransition = undefined
+      restoreDampingAfterObservation = false
+      lastReportedView = undefined
       pointerInteractionRef = undefined
       controlsRef = undefined
       cameraRef = undefined
@@ -350,7 +421,7 @@ async function initialize() {
     renderer.toneMappingExposure = 1
     renderer.shadowMap.enabled = renderProfile.shadows
     renderer.shadowMap.type = THREE.PCFShadowMap
-    container.value.replaceChildren(renderer.domElement)
+    container.value.appendChild(renderer.domElement)
     // Metallic GLB materials need an environment to reflect.  Without this, aged bronze
     // becomes almost black in the otherwise dark digital hall and reads as plastic.
     const pmrem = new THREE.PMREMGenerator(renderer)
@@ -369,6 +440,7 @@ async function initialize() {
     const controls = new controlsModule.OrbitControls(camera, renderer.domElement)
     resources.add(() => controls.dispose())
     controlsRef = controls
+    const keyboardTarget = container.value
     syncAutoRotateState()
     renderer.domElement.dataset.cursor = 'native'
     renderer.domElement.setAttribute('aria-hidden', 'true')
@@ -393,6 +465,19 @@ async function initialize() {
     const target = new THREE.Vector3(0, 1.05, 0)
     targetRef = target
     controls.target.copy(target)
+    let reportedDirection: 'side' | 'back' | null = null
+    const reportObservedView = () => {
+      const observed = observedExhibitView(controls.getAzimuthalAngle(), controls.getPolarAngle())
+      const direction = observed === 'left' ? 'side' : observed === 'back' ? 'back' : null
+      if (reportedDirection !== direction) {
+        reportedDirection = direction
+        emit('observation-direction', direction)
+      }
+      if (!cameraTransition && observed && observed !== lastReportedView) {
+        lastReportedView = observed
+        emit('view-change', observed)
+      }
+    }
     const initialPointerCapabilities = readPointerMotionCapabilities()
     // Visibility is transient and is handled by the render pause below. Keeping it in
     // the base tier would make a viewer initialized in a background tab static forever.
@@ -438,7 +523,7 @@ async function initialize() {
     pointerInteractionRef = { pause: pausePointerInteraction }
 
     const onControlsStart = () => {
-      cameraTransition = undefined
+      cancelCameraMotion()
       controlsActive = true
       pausePointerInteraction(320)
       emit('user-interact')
@@ -471,14 +556,49 @@ async function initialize() {
       targetPointerY = 0
       targetPointerStrength = 0
     }
+    const interruptObservationForCanvasInput = () => cancelCameraMotion()
+    // OrbitControls binds plain arrows to pan, which this exhibit disables.
+    const onViewerKey = (event: KeyboardEvent) => {
+      const { key } = event
+      if (event.altKey || event.metaKey || event.ctrlKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(key)) return
+      event.preventDefault()
+      cancelCameraMotion()
+      pausePointerInteraction(320)
+      controls.autoRotate = false
+      syncAutoRotateState()
+      emit('user-interact')
+      if (key === 'PageUp' || key === 'PageDown') return zoomBy(key === 'PageUp' ? .9 : 1 / .9)
+      const orbit = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target))
+      const step = Math.PI / 18
+      if (key === 'ArrowLeft') orbit.theta -= step
+      if (key === 'ArrowRight') orbit.theta += step
+      if (key === 'ArrowUp') orbit.phi -= step
+      if (key === 'ArrowDown') orbit.phi += step
+      orbit.phi = THREE.MathUtils.clamp(orbit.phi, controls.minPolarAngle, controls.maxPolarAngle)
+      camera.position.setFromSpherical(orbit).add(controls.target)
+      controls.update()
+      reportObservedView()
+    }
     controls.addEventListener('start', onControlsStart)
     resources.add(() => controls.removeEventListener('start', onControlsStart))
     controls.addEventListener('end', onControlsEnd)
     resources.add(() => controls.removeEventListener('end', onControlsEnd))
+    const reducedMotionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onReducedMotionPreferenceChange = (event: MediaQueryListEvent) => {
+      if (event.matches) cancelCameraMotion()
+    }
+    reducedMotionPreference.addEventListener('change', onReducedMotionPreferenceChange)
+    resources.add(() => reducedMotionPreference.removeEventListener('change', onReducedMotionPreferenceChange))
     renderer.domElement.addEventListener('pointermove', onCanvasPointerMove, { passive: true })
     resources.add(() => renderer.domElement.removeEventListener('pointermove', onCanvasPointerMove))
     renderer.domElement.addEventListener('pointerleave', onCanvasPointerLeave, { passive: true })
     resources.add(() => renderer.domElement.removeEventListener('pointerleave', onCanvasPointerLeave))
+    for (const eventName of ['pointerdown', 'wheel', 'touchstart'] as const) {
+      renderer.domElement.addEventListener(eventName, interruptObservationForCanvasInput, { capture: true, passive: true })
+      resources.add(() => renderer.domElement.removeEventListener(eventName, interruptObservationForCanvasInput, true))
+    }
+    keyboardTarget.addEventListener('keydown', onViewerKey)
+    resources.add(() => keyboardTarget.removeEventListener('keydown', onViewerKey))
     setView('front', { animated: false })
     renderer.domElement.addEventListener('dblclick', resetView)
     resources.add(() => renderer.domElement.removeEventListener('dblclick', resetView))
@@ -500,9 +620,9 @@ async function initialize() {
     top.position.y = .44
     top.receiveShadow = renderProfile.shadows
     scene.add(top)
-    const pedestalTrimMaterial = new THREE.MeshStandardMaterial({ color: '#b68a4b', roughness: .5, metalness: .68 })
+    const pedestalTrimMaterial = new THREE.MeshStandardMaterial({ color: '#5a564f', roughness: .92, metalness: .06 })
     const pedestalTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(1.8, .018, 8, renderProfile.trimSegments),
+      new THREE.TorusGeometry(1.8, .009, 8, renderProfile.trimSegments),
       pedestalTrimMaterial,
     )
     pedestalTrim.rotation.x = Math.PI / 2
@@ -510,9 +630,9 @@ async function initialize() {
     scene.add(pedestalTrim)
     const floorRingMaterials: import('three').MeshBasicMaterial[] = []
     ;[2.38, 3.55, 4.65].forEach((radius, index) => {
-      const material = new THREE.MeshBasicMaterial({ color: '#af9d7d', transparent: true, opacity: .12 - index * .03 })
+      const material = new THREE.MeshBasicMaterial({ color: '#8d887e', transparent: true, opacity: .08 - index * .02 })
       floorRingMaterials.push(material)
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, index === 0 ? .016 : .006, 6, renderProfile.ringSegments), material)
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, index === 0 ? .012 : .005, 6, renderProfile.ringSegments), material)
       ring.rotation.x = Math.PI / 2
       ring.position.y = .03
       scene.add(ring)
@@ -534,13 +654,13 @@ async function initialize() {
       const darkStage = sceneTheme === 'dark'
       const lightPointCloud = !darkStage && activeMode === 'points'
       floorMaterial.color.set(darkStage ? '#0e1217' : lightPointCloud ? '#232933' : '#b8b6b0')
-      floorMaterial.opacity = darkStage ? .24 : lightPointCloud ? .22 : .12
+      floorMaterial.opacity = darkStage ? .24 : lightPointCloud ? .22 : .1
       baseMaterial.color.set(darkStage ? '#11161d' : lightPointCloud ? '#1d232c' : '#656970')
       topMaterial.color.set(darkStage ? '#161c24' : lightPointCloud ? '#222832' : '#7b8087')
-      pedestalTrimMaterial.color.set(darkStage ? '#d8b46e' : lightPointCloud ? '#e2bc68' : '#b68a4b')
+      pedestalTrimMaterial.color.set(darkStage ? '#8f7b5e' : lightPointCloud ? '#9a8460' : '#5a564f')
       floorRingMaterials.forEach((material, index) => {
-        material.color.set(darkStage ? '#86a89c' : lightPointCloud ? '#9ab0a6' : '#af9d7d')
-        material.opacity = darkStage || lightPointCloud ? .18 - index * .035 : .14 - index * .03
+        material.color.set(darkStage ? '#86a89c' : lightPointCloud ? '#9ab0a6' : '#8d887e')
+        material.opacity = darkStage || lightPointCloud ? .18 - index * .035 : .08 - index * .02
       })
       riverMaterial.color.set(darkStage ? '#d8b46e' : lightPointCloud ? '#d8b672' : '#b79d70')
       riverMaterial.opacity = darkStage ? .16 : lightPointCloud ? .18 : .1
@@ -1032,17 +1152,17 @@ async function initialize() {
             normal: new THREE.Vector3(0, 0.12, 1).normalize(),
             labelZh: '器腹 · 凸出宽线带',
             labelEn: 'Raised Belly Band',
-            subZh: '商代安阳期块范分型秩序',
-            subEn: 'Shang Anyang piece-mold register',
+            subZh: '器腹上可见连续凸起纹带',
+            subEn: 'A continuous raised band across the vessel body.',
           },
           {
             id: 'feet',
             pos: new THREE.Vector3(0, worldBounds.min.y + wSize.y * 0.22, worldBounds.min.z * 0.72),
             normal: new THREE.Vector3(0, -0.15, -1).normalize(),
-            labelZh: '三足 · 承重三角',
-            labelEn: 'Tripod Support',
-            subZh: '转至背面三足间距一目了然',
-            subEn: 'Rotate to back view to resolve all three legs',
+            labelZh: '三足 · 形态分布',
+            labelEn: 'Three Legs',
+            subZh: '转至背面可辨认当前模型中的三足',
+            subEn: 'Turn behind to see the three legs in this digital reconstruction.',
           },
         ]
         const projTmp = new THREE.Vector3()
@@ -1212,7 +1332,7 @@ async function initialize() {
       if (disposed) return
       canvasVisible = entry?.isIntersecting ?? true
       if (canvasVisible) startRendering()
-      else stopScheduledRender()
+      else { cancelCameraMotion(); stopScheduledRender() }
       syncRenderState()
     }, { rootMargin: '120px' })
     resources.add(() => visibilityObserver.disconnect())
@@ -1220,7 +1340,7 @@ async function initialize() {
     const onDocumentVisibility = () => {
       pageVisible = !document.hidden
       if (pageVisible) startRendering()
-      else stopScheduledRender()
+      else { cancelCameraMotion(); stopScheduledRender() }
       syncRenderState()
     }
     document.addEventListener('visibilitychange', onDocumentVisibility)
@@ -1231,7 +1351,44 @@ async function initialize() {
       const deltaMs = previousRenderTime ? Math.min(time - previousRenderTime, 64) : 16.67
       previousRenderTime = time
       removeAppliedPointerOffset()
-      if (cameraTransition) {
+      if (observationTransition && observationPath) {
+        const observation = observationTransition
+        const elapsed = Math.max(0, time - observation.start)
+        const mobileScale = selectExhibitCameraDistanceScale({ width: window.innerWidth })
+        const sidePose = observationPath.frames[0]
+        if (elapsed < observation.alignDuration) {
+          const progress = easeOut(elapsed / observation.alignDuration)
+          controls.target.set(
+            observation.fromTarget.x + (sidePose.target[0] - observation.fromTarget.x) * progress,
+            observation.fromTarget.y + (sidePose.target[1] - observation.fromTarget.y) * progress,
+            observation.fromTarget.z + (sidePose.target[2] - observation.fromTarget.z) * progress,
+          )
+          const offset = interpolateExhibitOrbitOffset(
+            observation.fromCamera.clone().sub(observation.fromTarget),
+            new THREE.Vector3(...sidePose.camera).sub(new THREE.Vector3(...sidePose.target)).multiplyScalar(mobileScale),
+            progress,
+          )
+          camera.position.set(offset.x, offset.y, offset.z).add(controls.target)
+          camera.fov = observation.fromFov + (sidePose.fov - observation.fromFov) * progress
+        } else {
+          const pathElapsed = elapsed - observation.alignDuration
+          const sample = sampleExhibitObservationPath(observationPath, pathElapsed)
+          controls.target.set(...sample.target)
+          camera.position.set(
+            sample.target[0] + (sample.camera[0] - sample.target[0]) * mobileScale,
+            sample.target[1] + (sample.camera[1] - sample.target[1]) * mobileScale,
+            sample.target[2] + (sample.camera[2] - sample.target[2]) * mobileScale,
+          )
+          camera.fov = sample.fov
+        }
+        camera.updateProjectionMatrix()
+        if (elapsed >= observation.alignDuration + observationPath.durationMs) {
+          observationTransition = undefined
+          if (restoreDampingAfterObservation) controls.enableDamping = true
+          restoreDampingAfterObservation = false
+          emit('observation-path-state', 'complete')
+        }
+      } else if (cameraTransition) {
         const progress = clamp((time - cameraTransition.start) / cameraTransition.duration)
         const transitionProgress = easeOut(progress)
         controls.target.lerpVectors(cameraTransition.fromTarget, cameraTransition.toTarget, transitionProgress)
@@ -1246,13 +1403,14 @@ async function initialize() {
         if (progress >= 1) cameraTransition = undefined
       }
       controls.update()
+      reportObservedView()
       if (time - lastPointerMove > 40) targetPointerStrength = 0
       const effectiveMotionTier = selectEffectiveMotionTier(motionTier, document.documentElement.dataset.motionTier)
       const pointerPolicy = resolveExhibitPointerPolicy(effectiveMotionTier, {
         pointerInside,
         controlsActive,
         autoRotate: controls.autoRotate,
-        cameraTransitionActive: Boolean(cameraTransition),
+        cameraTransitionActive: Boolean(cameraTransition || observationTransition),
         time,
         resumeAt: pointerResumeAt,
         pointCloudIdle: animationState === 'points-idle',
@@ -1312,7 +1470,7 @@ async function initialize() {
       updateSpatialProjection?.()
       const measured = softwareRenderer
         ? undefined
-        : performanceMonitor.record(time, modelReady && !transition && !cameraTransition && !pointCloudBusy, quality)
+        : performanceMonitor.record(time, modelReady && !transition && !cameraTransition && !observationTransition && !pointCloudBusy, quality)
       if (measured && host) host.dataset.renderFpsWindow = measured.fps.toFixed(2)
       if (measured?.quality) {
         quality = measured.quality
@@ -1362,7 +1520,17 @@ onBeforeUnmount(() => { initializationVersion += 1; cleanup?.() })
 
 <template>
   <div class="three-viewer">
-    <div ref="container" class="three-canvas" role="img" data-cursor="native" :aria-label="`${alt}${viewerCopy.aria}`"></div>
+  <div
+    ref="container"
+    class="three-canvas"
+    role="region"
+    :tabindex="loading || error ? undefined : 0"
+    data-cursor="native"
+    :aria-label="`${alt}${viewerCopy.aria}`"
+    aria-describedby="three-viewer-keyboard-help"
+  >
+    <span id="three-viewer-keyboard-help" class="sr-only">{{ viewerCopy.keyboardHelp }}</span>
+  </div>
 
     <!-- Real-time 3D Projected Spatial Micro-Light Anchors & 245x200mm Dimension Overlay -->
     <div
@@ -1444,8 +1612,12 @@ onBeforeUnmount(() => { initializationVersion += 1; cleanup?.() })
 .three-canvas {
   width: 100%;
   height: 100%;
-  touch-action: none;
+  /* The child canvas owns the device-specific pan-y / none policy. */
   cursor: grab;
+}
+.three-canvas:focus-visible {
+  outline: 3px solid var(--accent-bronze);
+  outline-offset: -4px;
 }
 .three-canvas:active {
   cursor: grabbing;
@@ -1486,7 +1658,7 @@ onBeforeUnmount(() => { initializationVersion += 1; cleanup?.() })
   display: block;
   width: 100%;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: oklch(88% 0.02 85 / 0.16);
   overflow: hidden;
 }
@@ -1630,7 +1802,7 @@ onBeforeUnmount(() => { initializationVersion += 1; cleanup?.() })
   position: absolute;
   width: 16px;
   height: 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid oklch(86% 0.062 80 / 0.62);
   animation: spatial-pin-breathe 2.4s ease-in-out infinite;
 }
@@ -1644,7 +1816,7 @@ onBeforeUnmount(() => { initializationVersion += 1; cleanup?.() })
 .three-spatial-pin__core {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: oklch(93% 0.055 82);
   box-shadow: 0 0 8px oklch(84% 0.07 78 / 0.65);
 }

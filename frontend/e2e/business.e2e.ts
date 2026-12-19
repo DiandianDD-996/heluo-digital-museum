@@ -151,7 +151,7 @@ test('预约登录续填、管理员确认、个人中心状态一致', async ({
   await expect(page.getByText(/预约已提交/).first()).toBeVisible()
   await page.getByRole('link', { name: /查看我的预约/ }).first().click()
   await page.locator('.profile-records').scrollIntoViewIfNeeded()
-  await expect(page.locator('.profile-record-card').filter({ hasText: appointment.appointmentNo })).toContainText('待处理')
+  await expect(page.locator('.profile-record-card').filter({ hasText: appointment.appointmentNo })).toContainText('待确认')
 
   const adminContext = await browser.newContext({ baseURL: qualityEnvironment.baseURL, reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 } })
   try {
@@ -406,9 +406,9 @@ test.describe('移动购物袋', () => {
       await session.detach()
     }
 
-    // Chromium mobile touch emulation suppresses tap click synthesis for ~400ms
-    // right after a raw CDP swipe on a `touch-action: none` drag handle.
-    await page.waitForTimeout(500)
+    // Chromium mobile touch emulation suppresses tap click synthesis for up to ~1200ms
+    // right after a high-velocity raw CDP swipe + touchEnd.
+    await page.waitForTimeout(1800)
     await bagTrigger.tap()
     await expect(quantity).toHaveText('1')
     await bag.getByRole('button', { name: '关闭面板', exact: true }).tap()

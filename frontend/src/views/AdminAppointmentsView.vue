@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '../styles/07-admin.css'
+import '../styles/admin/slots-and-checkin.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiRequest, type ContentPage } from '../lib/api'

@@ -94,8 +94,13 @@ const pageTitles: Record<string, [string, string]> = {
 const accountLabel = computed(() => locale.value === 'en-US' && auth.user?.nickname === '博物馆管理员' ? 'Museum Administrator' : auth.user?.nickname)
 const mobileAccountLabel = computed(() => locale.value === 'zh-CN' ? (auth.loggedIn ? '我的' : '登录') : (auth.loggedIn ? 'Account' : 'Sign in'))
 const isAdminRoute = computed(() => route.path.startsWith('/admin'))
+const isExhibitDetailRoute = computed(() => route.name === 'exhibit-detail')
+const isExhibitsTree = computed(() => route.path === '/exhibits' || route.path.startsWith('/exhibits/'))
 const showMobileTabs = computed(() => !isAdminRoute.value && !route.path.startsWith('/login') && !route.path.startsWith('/reset-password'))
-const shellRouteClass = computed(() => `app-shell--${String(route.name ?? 'unknown')}`)
+const shellRouteClass = computed(() => {
+  const base = `app-shell--${String(route.name ?? 'unknown')}`
+  return isAdminRoute.value ? `${base} app-shell--admin` : base
+})
 const showSiteFooter = computed(() => !isAdminRoute.value && route.name !== 'exhibit-detail' && route.name !== 'login' && route.name !== 'reset-password')
 
 const SiteGuide = guideEnabled
@@ -125,6 +130,11 @@ const showLightDebugDock = computed(() => (
   !isAdminRoute.value
   && lightSwitcherRoutes.includes(String(route.name))
   && route.query.debugLights === '1'
+))
+const showFloatingGuide = computed(() => (
+  Boolean(SiteGuide)
+  && (route.name !== 'home' || homePainted.value)
+  && siteGuideRoutes.includes(String(route.name))
 ))
 const guideStore = guideEnabled ? useLuoshengStore() : null
 
@@ -219,6 +229,7 @@ onBeforeUnmount(() => {
   if (visitTrackTimer) clearTimeout(visitTrackTimer)
   removeInteractionSounds()
   window.removeEventListener('scroll', updateHeaderScroll)
+  document.documentElement.classList.remove('has-floating-guide')
   musicDirector.reset()
 })
 
@@ -241,6 +252,7 @@ watchEffect(() => {
     ? 'Explore Heluo collection stories, digital 3D exhibits and visit bookings.'
     : '河洛数字博物馆：在线探索馆藏故事、3D 数字展项并预约线下参观。')
   document.documentElement.lang = locale.value
+  document.documentElement.classList.toggle('has-floating-guide', showFloatingGuide.value)
 })
 </script>
 
@@ -250,7 +262,12 @@ watchEffect(() => {
     <div v-if="!isAdminRoute" class="app-ambient-veil" aria-hidden="true"></div>
     <a class="skip-link" href="#main-content">{{ shellCopy.skip }}</a>
 
-    <header v-if="!isAdminRoute" class="site-header" :class="{ 'is-scrolled': headerScrolled }" data-glass="light">
+    <header
+      v-if="!isAdminRoute"
+      class="site-header"
+      :class="{ 'is-scrolled': headerScrolled, 'site-header--darkroom': isExhibitDetailRoute }"
+      :data-glass="isExhibitDetailRoute ? 'dark' : 'light'"
+    >
       <RouterLink class="brand" to="/" :aria-label="shellCopy.museum">
         <MuseumBrandSeal class="brand-seal" />
         <span class="brand-copy">
@@ -264,7 +281,7 @@ watchEffect(() => {
 
       <nav :aria-label="shellCopy.nav" @pointerover="handleNavIntent" @focusin="handleNavIntent" @pointerdown="handleNavIntent">
         <RouterLink to="/explore">{{ t.explore }}</RouterLink>
-        <RouterLink to="/exhibits">{{ t.exhibits }}</RouterLink>
+        <RouterLink to="/exhibits" :class="{ 'router-link-active': isExhibitsTree }">{{ t.exhibits }}</RouterLink>
         <RouterLink to="/appointment">{{ t.appointment }}</RouterLink>
         <RouterLink to="/shop">{{ t.shop }}</RouterLink>
         <RouterLink v-if="auth.isStaff" to="/admin">{{ t.admin }}</RouterLink>
@@ -278,6 +295,7 @@ watchEffect(() => {
           data-testid="header-notebook-trigger"
           type="button"
           :aria-label="locale === 'zh-CN' ? '打开观展手账' : 'Open viewing notebook'"
+          :title="locale === 'zh-CN' ? '打开观展手账' : 'Open viewing notebook'"
           @click="bookmarks.openSheet()"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -293,6 +311,7 @@ watchEffect(() => {
           data-glass-interactive
           type="button"
           :aria-label="isDark ? (locale === 'zh-CN' ? '切换到浅色模式' : 'Switch to light mode') : (locale === 'zh-CN' ? '切换到深色模式' : 'Switch to dark mode')"
+          :title="isDark ? (locale === 'zh-CN' ? '切换到浅色模式' : 'Switch to light mode') : (locale === 'zh-CN' ? '切换到深色模式' : 'Switch to dark mode')"
           :aria-pressed="isDark"
           @pointerenter="warmOppositeThemeHero"
           @pointerdown="warmOppositeThemeHero"
@@ -321,7 +340,7 @@ watchEffect(() => {
           to="/profile"
           :aria-label="accountLabel || mobileAccountLabel"
         >
-          <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4" />
             <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
           </svg>
@@ -336,7 +355,7 @@ watchEffect(() => {
           to="/login"
           :aria-label="t.login"
         >
-          <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="account-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4" />
             <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
           </svg>
@@ -365,7 +384,7 @@ watchEffect(() => {
           <p class="site-footer__mission">{{ shellCopy.footerMission }}</p>
           <div class="site-footer__visit">
             <span>{{ shellCopy.footerAddress }}</span>
-            <span>{{ shellCopy.footerHours }}</span>
+            <span style="text-wrap: pretty">{{ shellCopy.footerHours }}</span>
           </div>
         </div>
 
@@ -426,8 +445,8 @@ watchEffect(() => {
     </nav>
 
     <LightPresetSwitcher v-if="showLightDebugDock" />
-    <SiteGuide v-if="SiteGuide && (route.name !== 'home' || homePainted) && siteGuideRoutes.includes(String(route.name))" />
+    <SiteGuide v-if="showFloatingGuide" />
     <CuratorialBookmarkSheet v-if="bookmarks.sheetOpen.value" />
-    <PointerCursor v-if="loadPointerCursor" />
+    <PointerCursor v-if="loadPointerCursor && !isAdminRoute" />
   </div>
 </template>

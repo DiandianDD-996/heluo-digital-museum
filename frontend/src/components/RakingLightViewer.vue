@@ -1001,7 +1001,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Compact Optical Instrument HUD -->
-    <div class="raking-hud" data-glass="dark" @pointerdown.stop>
+    <div class="raking-hud" data-glass="dark" :title="copy.stageHint" @pointerdown.stop>
       <button
         ref="compassRef"
         type="button"
@@ -1132,17 +1132,17 @@ onBeforeUnmount(() => {
 .raking-hud {
   position: absolute;
   left: 50%;
-  bottom: 118px;
+  bottom: 68px;
   transform: translateX(-50%);
   z-index: 16;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-  max-width: min(calc(100% - 2rem), 660px);
-  padding: 0.45rem 0.75rem 0.45rem 0.55rem;
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-lg);
+  gap: 0.7rem;
+  max-width: calc(100% - 2rem);
+  padding: 0.35rem 0.65rem 0.35rem 0.45rem;
+  border-radius: var(--radius-md);
   color: var(--ink-on-dark);
+  box-shadow: var(--shadow-md);
 }
 
 .raking-compass {
@@ -1231,12 +1231,7 @@ onBeforeUnmount(() => {
 }
 
 .raking-telemetry__hint {
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--ink-on-dark-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: none;
 }
 
 .raking-loupe-btn {
@@ -1246,7 +1241,7 @@ onBeforeUnmount(() => {
   min-height: 44px;
   padding: 0 0.9rem;
   border: 1px solid var(--glass-dark-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: oklch(16% 0.007 238 / 0.82);
   color: var(--ink-on-dark);
   font-size: var(--text-xs);
@@ -1269,9 +1264,28 @@ onBeforeUnmount(() => {
   color: oklch(14% 0.006 238);
 }
 
-@media (max-width: 760px) and (max-height: 700px), (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+@media (pointer: coarse) and (max-height: 500px) and (max-width: 960px) {
+  .raking-fallback {
+    height: 100%;
+    padding: 0.25rem 1rem 2.25rem;
+    overflow: hidden;
+  }
+
+  .raking-fallback__plate {
+    max-height: 100%;
+  }
+
+  .raking-fallback__plate img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
   .raking-fallback__badge {
-    top: var(--space-2);
+    top: auto;
+    bottom: 1.875rem;
+    z-index: 15;
     inline-size: max-content;
     max-inline-size: calc(100% - 2 * var(--space-3));
     text-align: center;
@@ -1283,6 +1297,9 @@ onBeforeUnmount(() => {
     /* The optical HUD occupies the upper region of the narrow stage. */
     top: auto;
     bottom: 3rem;
+    inline-size: max-content;
+    max-inline-size: calc(100% - 2 * var(--space-3));
+    text-align: center;
   }
 }
 

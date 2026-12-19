@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import MuseumIcon from '../components/MuseumIcon.vue'
 import { apiRequest } from '../lib/api'
 import { safeReturnTo, useAuthStore } from '../stores/auth'
 import { useLocale } from '../stores/locale'
 import { useTheme } from '../stores/theme'
-import { createGsapContext, revealSequence, shouldRunGsapReveal } from '../lib/gsap'
 import InlineStatus from '../components/InlineStatus.vue'
 import FluidButton from '../components/FluidButton.vue'
-import { gsap } from 'gsap'
 
 const auth = useAuthStore()
 const { t, locale } = useLocale()
@@ -27,36 +25,9 @@ const resetToken = ref(String(route.query.token ?? ''))
 const message = ref('')
 const error = ref('')
 const submitting = ref(false)
-const root = ref<HTMLElement | null>(null)
-let gsapContext: gsap.Context | undefined
 
-function setupEntrance() {
-  if (!shouldRunGsapReveal() || !root.value) return
-  gsapContext?.revert()
-  gsapContext = createGsapContext(root.value, () => {
-    gsap.fromTo(
-      '[data-motion="auth-story-media"] img',
-      { autoAlpha: 0, scale: 1.035 },
-      { autoAlpha: 1, scale: 1, duration: 0.65, ease: 'power3.out', clearProps: 'opacity,visibility,transform' },
-    )
-    revealSequence('[data-motion="auth-story"] > *', { stagger: 0.06, delay: 0.08 })
-    revealSequence('[data-motion="auth-panel"] > *', { stagger: 0.045, delay: 0.14 })
-  })
-}
-
-onMounted(setupEntrance)
-onBeforeUnmount(() => gsapContext?.revert())
-
-watch(mode, async () => {
-  await nextTick()
-  if (!shouldRunGsapReveal() || !root.value) return
-  const fields = root.value.querySelectorAll('[data-motion="auth-panel"] form label')
-  if (!fields.length) return
-  gsap.fromTo(
-    fields,
-    { autoAlpha: 0, y: 6 },
-    { autoAlpha: 1, y: 0, duration: 0.26, stagger: 0.032, ease: 'power3.out', clearProps: 'opacity,visibility,transform' },
-  )
+watch(mode, () => {
+  // CSS transition / instant reactive switch without blocking input visibility
 })
 
 const pavilionMedia = computed(() => (
@@ -79,6 +50,23 @@ const title = computed(() => ({
   forgot: t.value.auth.forgot,
   reset: t.value.auth.reset,
 })[mode.value])
+
+const returnTarget = computed(() => safeReturnTo(route.query.returnTo, ''))
+const returnContextHint = computed(() => {
+  const target = returnTarget.value
+  const en = locale.value === 'en-US'
+  if (target === '/appointment') {
+    return en
+      ? 'Sign in or register to submit your visit booking — your chosen date and details stay saved.'
+      : '完成登录或注册后将自动返回预约页继续提交，已选时段与联系人信息会自动保留。'
+  }
+  if (target === '/shop') {
+    return en
+      ? 'Sign in or register to return to the store with your bag ready.'
+      : '完成登录或注册后将自动返回文创商城继续结算。'
+  }
+  return ''
+})
 
 const modeIntro = computed(() => {
   const en = locale.value === 'en-US'
@@ -199,7 +187,7 @@ async function submit() {
 </script>
 
 <template>
-  <section ref="root" class="auth-page task-auth-page" data-motion-page="login">
+  <section class="auth-page task-auth-page" data-motion-page="login">
     <!-- 55% Full-Bleed Architectural Pavilion Plate (Daylight Limestone / Nocturne Basalt) -->
     <aside class="auth-story" data-motion="auth-story-media" :aria-label="story.aria">
       <img
@@ -235,7 +223,7 @@ async function submit() {
     <!-- 45% Museum Pass Editorial Form Canvas -->
     <section class="auth-panel" data-motion="auth-panel">
       <div class="auth-panel__inner">
-        <div class="auth-card">
+        <div class="auth-card" :class="{ 'is-login-mode': mode === 'login' }">
           <header class="auth-card__head">
             <div class="auth-card__brand">
               <span class="auth-seal" aria-hidden="true">{{ story.seal }}</span>
@@ -271,6 +259,8 @@ async function submit() {
             <h1>{{ title }}</h1>
             <p class="auth-intro">{{ modeIntro }}</p>
           </header>
+
+          <p v-if="returnContextHint" class="auth-return-note">{{ returnContextHint }}</p>
 
           <InlineStatus v-if="message" kind="success" :message="message" />
           <InlineStatus v-if="error" kind="error" :message="error" />
@@ -364,7 +354,6 @@ async function submit() {
 
           <div class="auth-switch">
             <button v-if="mode !== 'login'" type="button" @click="switchMode('login')">← {{ t.auth.back }}</button>
-            <button v-if="mode === 'login'" type="button" @click="switchMode('register')">{{ t.auth.create }}</button>
             <button v-if="mode === 'login'" type="button" @click="switchMode('forgot')">{{ t.auth.forgotAction }}</button>
           </div>
         </div>
@@ -564,11 +553,11 @@ async function submit() {
 .auth-card {
   display: grid;
   gap: var(--space-5);
-  padding: clamp(1.75rem, 3.2vw, 2.5rem);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface-elevated);
-  box-shadow: var(--card-frame-sheen), var(--shadow-sm);
+  padding: clamp(1rem, 2.2vw, 1.5rem) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .auth-card__head {
@@ -659,6 +648,16 @@ async function submit() {
   text-wrap: pretty;
 }
 
+.auth-return-note {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-left: 2px solid var(--accent-bronze);
+  background: color-mix(in oklch, var(--accent-bronze) 8%, transparent);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
 .auth-form {
   display: grid;
   gap: var(--space-4);
@@ -687,12 +686,16 @@ async function submit() {
   padding: 0 0.875rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--surface-elevated);
   color: var(--ink-primary);
   font-size: var(--text-sm);
   transition: border-color var(--duration-fast) var(--ease-curatorial),
               background-color var(--duration-fast) var(--ease-curatorial),
               box-shadow var(--duration-fast) var(--ease-curatorial);
+}
+
+.auth-form input:disabled {
+  background: var(--surface-subtle);
 }
 
 .auth-form input::placeholder {
@@ -845,7 +848,58 @@ async function submit() {
   }
 
   .auth-card {
-    padding: var(--space-5);
+    padding: var(--space-4) 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .auth-story {
+    height: 132px;
+    min-height: 132px;
+    max-height: 132px;
+    justify-content: flex-end;
+  }
+
+  .auth-story__folio,
+  .auth-story__eyebrow {
+    display: none;
+  }
+
+  .auth-story__copy {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    gap: 0;
+  }
+
+  .auth-story__copy h2 {
+    font-size: clamp(1.125rem, 4.4vw, 1.35rem);
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .auth-panel {
+    padding: var(--space-4) var(--space-3) var(--space-8);
+  }
+
+  .auth-panel__inner {
+    gap: var(--space-3);
+  }
+
+  .auth-card {
+    gap: var(--space-4);
+    padding: var(--space-2) 0;
+  }
+
+  .auth-card.is-login-mode .auth-card__head h1,
+  .auth-card.is-login-mode .auth-intro {
+    display: none;
+  }
+
+  .auth-form {
+    gap: var(--space-3);
+  }
+
+  .auth-switch {
+    padding-top: var(--space-2);
   }
 }
 

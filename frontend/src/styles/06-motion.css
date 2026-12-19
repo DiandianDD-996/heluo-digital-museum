@@ -378,6 +378,9 @@
     transform-origin: center;
     border-radius: 50%;
     pointer-events: none;
+  }
+
+  .pointer-cursor.is-visible .pointer-cursor__dot {
     will-change: transform;
   }
 
@@ -392,6 +395,9 @@
     transition: transform var(--motion-pointer-state) var(--ease-pointer),
                 background-color var(--motion-pointer-state) var(--ease-pointer),
                 box-shadow var(--motion-pointer-state) var(--ease-pointer);
+  }
+
+  .pointer-cursor.is-visible .pointer-cursor__dot::before {
     will-change: transform;
   }
 
@@ -426,6 +432,9 @@
                 height 180ms var(--ease-pointer),
                 border-color 180ms var(--ease-pointer),
                 background 180ms var(--ease-pointer);
+  }
+
+  .pointer-cursor.is-visible .pointer-cursor__halo {
     will-change: transform, opacity;
   }
 
@@ -445,6 +454,11 @@
     border: 1px solid var(--cursor-halo-glint);
     opacity: 0;
     pointer-events: none;
+  }
+
+  .pointer-cursor__pulse.is-pulsing {
+    opacity: 1;
+    border-color: transparent;
     will-change: transform, opacity;
   }
 
@@ -456,11 +470,6 @@
     border: 1px solid var(--cursor-halo-glint);
     transform: scale(0.52);
     opacity: 0;
-  }
-
-  .pointer-cursor__pulse.is-pulsing {
-    opacity: 1;
-    border-color: transparent;
   }
 
   .pointer-cursor__pulse.is-pulsing::after {
@@ -477,28 +486,6 @@
     display: none;
   }
 
-  .pointer-cursor__trail--near {
-    width: 6px;
-    height: 6px;
-    background: radial-gradient(circle, var(--cursor-halo-glint) 0%, transparent 72%);
-  }
-
-  .pointer-cursor__trail--far {
-    width: 10px;
-    height: 10px;
-    background: radial-gradient(circle, color-mix(in oklch, var(--cursor-halo-glint) 55%, transparent) 0%, transparent 72%);
-  }
-
-  .pointer-cursor.is-visible[data-preset="kintsugi"] .pointer-cursor__trail--near,
-  .pointer-cursor.is-visible[data-preset="luoshui"] .pointer-cursor__trail--near {
-    opacity: 0.82;
-  }
-
-  .pointer-cursor.is-visible[data-preset="kintsugi"] .pointer-cursor__trail--far,
-  .pointer-cursor.is-visible[data-preset="luoshui"] .pointer-cursor__trail--far {
-    opacity: 0.48;
-  }
-
   /* Preset-specific cursor halo personalities — kept whisper-quiet and architectural */
   .pointer-cursor[data-preset="luoshui"] .pointer-cursor__halo {
     --cursor-halo-size: 26px;
@@ -512,26 +499,10 @@
     opacity: 0.92;
   }
 
-  .pointer-cursor[data-preset="luoshui"] .pointer-cursor__trail--near {
-    background: radial-gradient(circle, var(--cursor-halo-glint) 0%, oklch(64% 0.092 74 / 0.56) 52%, transparent 78%);
-  }
-
-  .pointer-cursor[data-preset="luoshui"] .pointer-cursor__trail--far {
-    background: radial-gradient(circle, oklch(58% 0.088 72 / 0.72) 0%, transparent 76%);
-  }
-
   html[data-theme="dark"] .pointer-cursor[data-preset="luoshui"] .pointer-cursor__halo {
     border-color: oklch(86% 0.044 80 / 0.34);
     background: radial-gradient(circle, oklch(96% 0.018 84 / 0.14) 0%, oklch(84% 0.044 78 / 0.07) 42%, oklch(76% 0.036 74 / 0.04) 68%, transparent 82%);
     box-shadow: 0 0 18px -6px oklch(86% 0.048 78 / 0.32);
-  }
-
-  html[data-theme="dark"] .pointer-cursor[data-preset="luoshui"] .pointer-cursor__trail--near {
-    background: radial-gradient(circle, oklch(95% 0.024 84 / 0.92) 0%, oklch(82% 0.052 78 / 0.45) 50%, transparent 76%);
-  }
-
-  html[data-theme="dark"] .pointer-cursor[data-preset="luoshui"] .pointer-cursor__trail--far {
-    background: radial-gradient(circle, oklch(78% 0.042 76 / 0.68) 0%, transparent 74%);
   }
 
   .pointer-cursor[data-preset="spotlight"] .pointer-cursor__halo {
@@ -589,20 +560,20 @@
     transition-duration: 80ms;
   }
 
-  html.pointer-motion-enabled .app-shell {
+  html.pointer-motion-enabled .app-shell:not(.app-shell--admin) {
     cursor: none;
   }
 
-  html.pointer-motion-enabled .app-shell :where(p, h1, h2, h3, h4, h5, h6, li, dt, dd, blockquote, pre, code) {
+  html.pointer-motion-enabled .app-shell:not(.app-shell--admin) :where(p, h1, h2, h3, h4, h5, h6, li, dt, dd, blockquote, pre, code) {
     cursor: text;
   }
 
-  html.pointer-motion-enabled .app-shell :where(a, button, [role="button"], [data-cursor]),
-  html.pointer-motion-enabled .app-shell :where(a, button, [role="button"], [data-cursor]) * {
+  html.pointer-motion-enabled .app-shell:not(.app-shell--admin) :where(a, button, [role="button"], [data-cursor]),
+  html.pointer-motion-enabled .app-shell:not(.app-shell--admin) :where(a, button, [role="button"], [data-cursor]) * {
     cursor: none;
   }
 
-  html.pointer-motion-enabled .app-shell :where(input, textarea, select, [contenteditable="true"], [data-cursor="native"], [data-cursor="native"] *, [data-cursor="media"], [data-cursor="media"] *, .three-viewer, .three-viewer *) {
+  html.pointer-motion-enabled .app-shell:not(.app-shell--admin) :where(input, textarea, select, [contenteditable="true"], [data-cursor="native"], [data-cursor="native"] *, [data-cursor="media"], [data-cursor="media"] *, .three-viewer, .three-viewer *) {
     cursor: revert;
   }
 
@@ -635,6 +606,30 @@
 
   .curatorial-enter {
     animation: curatorial-fade-up var(--duration-enter) var(--ease-curatorial) both;
+  }
+
+  html[data-motion-tier="full"] :where([data-motion-page]:not([data-motion-page="home"])) :is(
+    [data-motion="auth-story"] > *,
+    [data-motion="explore-intro"] > *,
+    [data-motion="shop-intro"] > *,
+    [data-motion="shop-panel"] > *,
+    [data-motion="profile-story"] > *,
+    [data-motion="profile-panel"] > *,
+    [data-motion="appointment-intro"] > *,
+    [data-motion="appointment-workbench"] > *,
+    [data-motion="appointment-aside"] > *,
+    [data-motion="detail-header"] > *,
+    [data-motion="archive-copy"] > *,
+    [data-motion="item"],
+    [data-motion="scene-label"],
+    [data-motion="exhibit-dock"]
+  ) {
+    animation: curatorial-fade-up 260ms var(--ease-curatorial) backwards;
+  }
+
+  html[data-motion-tier="static"] .curatorial-enter,
+  html[data-motion-tier="static"] :where([data-motion-page]:not([data-motion-page="home"])) [data-motion] {
+    animation: none;
   }
 
   /* Content-visibility performance hint for below-fold editorial blocks */

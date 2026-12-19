@@ -118,7 +118,7 @@ export function resolveCursorIntent(target: EventTarget | null): CursorIntent {
 
   while (element) {
     let candidate: CursorIntent | undefined
-    if (element.matches('input, textarea, select, [contenteditable="true"], canvas')) candidate = 'native'
+    if (element.matches('input, textarea, select, [contenteditable="true"], canvas, button:disabled, [aria-busy="true"]')) candidate = 'native'
     else {
       const declared = (element as HTMLElement).dataset.cursor
       if (declared === 'idle' || declared === 'link' || declared === 'action' || declared === 'danger' || declared === 'media' || declared === 'native') candidate = declared

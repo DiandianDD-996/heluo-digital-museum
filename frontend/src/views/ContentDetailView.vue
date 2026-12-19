@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { gsap } from 'gsap'
 import { apiGet } from '../lib/api'
 import { artifactPlateTransitionStyle, markActiveArtifactPlate } from '../lib/inkTransitions'
 import { readPrefetchCache, schedulePrefetch } from '../lib/prefetch'
 import { mediaSrcset } from '../lib/responsiveMedia'
-import { createGsapContext, ensureScrollTrigger, isConstrainedGsapReveal, shouldRunGsapReveal } from '../lib/gsap'
 import { audioSystem } from '../lib/audioSystem'
 import { localizedContent } from '../lib/contentLocale'
 import { getCuratorialMaterialProfile } from '../lib/curatorialSwatches'
@@ -85,7 +83,6 @@ const article = ref<ArticleDetail | null>(null)
 const readingProgress = ref(0)
 const activeSectionId = ref('')
 const root = ref<HTMLElement | null>(null)
-let gsapContext: gsap.Context | undefined
 let narrativeCue: 'idle' | 'opened' | 'ended' = 'idle'
 
 const isArtifact = computed(() => route.name === 'artifact-detail')
@@ -154,10 +151,20 @@ function scrollToLookpoints() {
   document.getElementById('luosheng-static-plates')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-const contentBlocks = computed(() => (detail.value?.content.split(/\n\s*\n/).filter(Boolean) ?? []).map((text) => ({
-  text,
-  heading: text.length <= 72 && (text.includes('｜') || text.includes(' | ') || text === '留给观众的问题' || text === 'A Question for the Viewer'),
-})))
+function cleanCuratorialProse(raw: string): string {
+  return raw
+    .replace(/(?:当前公开|模型衍生)?\s*(?:v\d+\.\d+)\s*(?:版本)?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+const contentBlocks = computed(() => (detail.value?.content.split(/\n\s*\n/).filter(Boolean) ?? []).map((rawBlock) => {
+  const text = cleanCuratorialProse(rawBlock)
+  return {
+    text,
+    heading: text.length <= 72 && (text.includes('｜') || text.includes(' | ') || text === '留给观众的问题' || text === 'A Question for the Viewer'),
+  }
+}))
 
 const questionSplitIndex = computed(() => contentBlocks.value.findIndex((block) => (
   block.heading && (block.text === '留给观众的问题' || block.text === 'A Question for the Viewer')
@@ -243,71 +250,48 @@ watch([detail, locale], () => {
   document.querySelector('meta[name="description"]')?.setAttribute('content', detail.value.summary)
 }, { flush: 'post' })
 
+function canAnimateContentReveal(): boolean {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return false
+  if (document.documentElement.dataset.motionTier === 'static') return false
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+let narrativeObserver: IntersectionObserver | undefined
+
 function setupScrollNarrative() {
-  if (!shouldRunGsapReveal() || !root.value || !detail.value) return
-  const ScrollTrigger = ensureScrollTrigger()
-  gsapContext?.revert()
-  narrativeCue = 'idle'
-  gsapContext = createGsapContext(root.value, () => {
-    const constrained = isConstrainedGsapReveal()
-    const duration = constrained ? 0.18 : 0.42
-    const offset = constrained ? 7 : 14
-    const stagger = constrained ? 0.04 : 0.056
-    const headerTimeline = gsap.timeline({
-      defaults: { ease: 'power3.out' },
-      onStart: () => {
-        if (narrativeCue !== 'idle') return
-        narrativeCue = 'opened'
-        void audioSystem.playNarrative('opening', { volume: 0.26 })
-      },
-    })
-    headerTimeline
-      .from('[data-motion="detail-header"] > *', { autoAlpha: 0, y: constrained ? 5 : 12, duration: constrained ? 0.18 : 0.34, stagger: constrained ? 0.025 : 0.055, clearProps: 'transform' }, 0.04)
-      .fromTo('[data-motion="detail-cover"]', {
-        autoAlpha: constrained ? 0 : 0.45,
-        scale: constrained ? 1 : 1.03,
-      }, {
-        autoAlpha: 1,
-        scale: 1,
-        duration: constrained ? 0.18 : 0.5,
-        ease: 'power3.out',
-        clearProps: 'opacity,visibility,transform',
-      }, 0.08)
+  narrativeObserver?.disconnect()
+  narrativeObserver = undefined
+  if (!root.value || !detail.value) return
+  narrativeCue = 'opened'
+  void audioSystem.playNarrative('opening', { volume: 0.26 })
 
-    const facts = gsap.utils.toArray<HTMLElement>('[data-motion="facts"]', root.value)
-    if (facts.length) {
-      ScrollTrigger.batch('[data-motion-page="content-detail"] [data-motion="facts"]', {
-        start: 'top 86%',
-        once: true,
-        onEnter: (elements) => gsap.fromTo(elements, { autoAlpha: 0, y: offset }, { autoAlpha: 1, y: 0, duration, stagger, ease: 'power3.out', overwrite: 'auto', clearProps: 'opacity,visibility,transform' }),
-      })
-    }
+  if (typeof IntersectionObserver !== 'function') return
+  const animateReveal = canAnimateContentReveal()
+  const targets = root.value.querySelectorAll<HTMLElement>(
+    '[data-motion="facts"], [data-motion="paragraph"], [data-motion="related"]',
+  )
+  if (!targets.length) return
 
-    const paragraphs = gsap.utils.toArray<HTMLElement>('[data-motion="paragraph"]', root.value)
-    if (paragraphs.length) {
-      ScrollTrigger.batch('[data-motion-page="content-detail"] [data-motion="paragraph"]', {
-        start: 'top 88%',
-        once: true,
-        onEnter: (elements) => gsap.fromTo(elements, { autoAlpha: 0, y: offset }, { autoAlpha: 1, y: 0, duration, stagger, ease: 'power3.out', overwrite: 'auto', clearProps: 'opacity,visibility,transform' }),
-      })
+  narrativeObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const el = entry.target as HTMLElement
+      el.classList.add('is-revealed')
+      if (animateReveal && typeof el.animate === 'function') {
+        el.animate(
+          [{ opacity: 0.15, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
+          { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        )
+      }
+      if (el.dataset.motion === 'related' && narrativeCue !== 'ended') {
+        narrativeCue = 'ended'
+        void audioSystem.playNarrative('ending', { volume: 0.28 })
+      }
+      narrativeObserver?.unobserve(el)
     }
+  }, { rootMargin: '0px 0px -10% 0px', threshold: 0.08 })
 
-    const related = gsap.utils.toArray<HTMLElement>('[data-motion="related"]', root.value)
-    if (related.length) {
-      ScrollTrigger.batch('[data-motion-page="content-detail"] [data-motion="related"]', {
-        start: 'top 88%',
-        once: true,
-        onEnter: (elements) => {
-          if (narrativeCue !== 'ended') {
-            narrativeCue = 'ended'
-            void audioSystem.playNarrative('ending', { volume: 0.28 })
-          }
-          gsap.fromTo(elements, { autoAlpha: 0, y: offset }, { autoAlpha: 1, y: 0, duration, stagger, ease: 'power3.out', overwrite: 'auto', clearProps: 'opacity,visibility,transform' })
-        },
-      })
-    }
-    ScrollTrigger.refresh()
-  })
+  targets.forEach((el) => narrativeObserver?.observe(el))
 }
 
 let detailRequestId = 0
@@ -389,7 +373,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cancelExhibitPrefetch?.()
   detailRequestId += 1
-  gsapContext?.revert()
+  narrativeObserver?.disconnect()
   window.removeEventListener('scroll', updateReadingProgress)
 })
 </script>
@@ -474,14 +458,12 @@ onBeforeUnmount(() => {
           >
             <div class="curatorial-material-block__head">
               <span>{{ isEnglish ? 'MINERAL PALETTE' : '器物矿物色谱' }}</span>
-              <span class="font-mono">OKLCH</span>
             </div>
-            <ul class="mineral-swatch-row">
+            <ul class="mineral-swatch-row mineral-swatch-row--compact">
               <li v-for="swatch in materialProfile.swatches" :key="swatch.nameEn" class="mineral-swatch-item">
                 <span class="mineral-swatch-dot" :style="{ background: swatch.oklch }" aria-hidden="true"></span>
                 <span class="mineral-swatch-meta">
                   <strong>{{ isEnglish ? swatch.nameEn : swatch.nameZh }}</strong>
-                  <code>{{ swatch.oklch }}</code>
                 </span>
               </li>
             </ul>
@@ -565,7 +547,7 @@ onBeforeUnmount(() => {
               }"
               data-motion="paragraph"
             >
-              <PlainTextLinks :text="block.text" :enable-artifact-preview="true" :exclude-slug="detail.slug" />
+              <PlainTextLinks :text="block.text" :enable-artifact-preview="true" :friendly-source-labels="true" :exclude-slug="detail.slug" />
             </p>
           </template>
 
@@ -585,7 +567,7 @@ onBeforeUnmount(() => {
               :key="pIdx"
               class="curatorial-question-note__body"
             >
-              <PlainTextLinks :text="paragraph" :enable-artifact-preview="true" :exclude-slug="detail.slug" />
+              <PlainTextLinks :text="paragraph" :enable-artifact-preview="true" :friendly-source-labels="true" :exclude-slug="detail.slug" />
             </p>
             <button
               v-if="guideStore"
@@ -628,9 +610,11 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="detail-cta" data-motion="cta">
-          <p class="eyebrow">{{ copy.visitEyebrow }}</p>
-          <h2>{{ copy.booking }}</h2>
-          <p>{{ copy.visit }}</p>
+          <div class="detail-cta__copy">
+            <p class="eyebrow">{{ copy.visitEyebrow }}</p>
+            <h2>{{ copy.booking }}</h2>
+            <p>{{ copy.visit }}</p>
+          </div>
           <RouterLink class="fluid-button fluid-button--primary" to="/appointment">{{ copy.booking }} →</RouterLink>
         </section>
       </div>
@@ -748,8 +732,8 @@ onBeforeUnmount(() => {
   max-height: 484px;
   object-fit: contain;
   border-radius: var(--radius-xs);
-  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
-  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
   filter: drop-shadow(0 20px 28px var(--plinth-contact-shadow));
 }
 
@@ -783,7 +767,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: var(--space-4);
   padding: clamp(1.5rem, 3vw, 2.25rem);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
   background: var(--surface-elevated);
   box-shadow: var(--card-frame-sheen), var(--shadow-sm);
@@ -801,24 +785,30 @@ onBeforeUnmount(() => {
   color: var(--ink-secondary);
 }
 
-/* Specimen Plaque Grid */
+/* Specimen Plaque Grid — Ruled Divider Style (Flat, Zero Nested Boxes) */
 .object-facts {
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  margin: var(--space-2) 0;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--border-hairline);
-  overflow: hidden;
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-1) 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  background: transparent;
 }
 
 .object-facts > div {
   display: grid;
-  gap: 0.2rem;
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface-subtle);
+  gap: 0.18rem;
+  padding: 0;
+  background: transparent;
+}
+
+.mineral-swatch-row--compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem var(--space-4);
 }
 
 .object-facts dt {
@@ -845,7 +835,7 @@ onBeforeUnmount(() => {
 /* ── Long-form Reading Body (68ch + Sticky TOC) ── */
 .detail-reading {
   display: grid;
-  grid-template-columns: 240px minmax(0, var(--reading-max));
+  grid-template-columns: 260px minmax(0, var(--reading-max));
   justify-content: space-between;
   gap: clamp(2.5rem, 5vw, 5rem);
   padding-block: clamp(3rem, 6vw, 4.5rem);
@@ -881,6 +871,7 @@ onBeforeUnmount(() => {
   font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--ink-muted);
+  text-wrap: pretty;
   transition: color var(--duration-fast) var(--ease-curatorial),
               border-color var(--duration-fast) var(--ease-curatorial);
 }
@@ -942,21 +933,20 @@ onBeforeUnmount(() => {
 
 .detail-content__lead::first-letter {
   float: left;
-  margin: 0.08em 0.55rem 0.05em 0;
-  padding: 0.14em 0.28em;
-  border: 1px solid color-mix(in oklch, var(--accent-bronze) 38%, var(--border-strong));
-  border-radius: var(--radius-xs);
-  background: var(--surface-subtle);
+  margin: 0.06em 0.45rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   font-family: var(--font-display);
-  font-size: 2.35rem;
+  font-size: 2.55rem;
   font-weight: 600;
-  line-height: 1;
+  line-height: 0.92;
   color: var(--ink-primary);
 }
 
 .detail-content__lead--en::first-letter {
   margin-right: 0.36rem;
-  padding: 0.1em 0.24em;
+  padding: 0;
 }
 
 /* ── Bottom Closing Cards ── */
@@ -970,6 +960,20 @@ onBeforeUnmount(() => {
 
 .detail-closing--single {
   grid-template-columns: 1fr;
+}
+
+.detail-closing--single .detail-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.detail-cta__copy {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 56ch;
 }
 
 .related-exhibits,
