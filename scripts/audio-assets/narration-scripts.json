@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 1,
+  "revision": "narration-caption-only-v1",
+  "voiceSourceDeclaration": "caption-only mode (Gate S-2 decision: no TTS audio synthesized or bundled in this revision; pre-recorded master .m4a tracks may be hot-replaced later without altering cue schema).",
+  "editorialReview": "All Chinese and English cues strictly follow the 2026-12-13 bronze ding discovery boundary and Heluo conceptual exhibit rules. Zero invented archaeological dates, casting claims, damage assertions, or ritual music reconstruction claims.",
+  "audioByteBudget": 3200000,
+  "clips": [
+    {
+      "id": "ding-discovery",
+      "targetKey": "exhibit:heluo-bronze-ding-3d",
+      "zh-CN": {
+        "title": "侧视与背视：发现被遮挡的足",
+        "durationMs": 26000,
+        "editorialBoundaryNote": "仅描述当前数字重制模型侧/背视角中可见的足数量与遮挡关系；不推断原器损伤、铸造工艺或色泽真实性。",
+        "cues": [
+          { "startMs": 0, "endMs": 6200, "text": "先从侧面静静看这件青铜鼎数字模型。", "anchor": "side" },
+          { "startMs": 6200, "endMs": 12400, "text": "这一视角下，你能辨认出两只足，第三只藏在器身后。", "anchor": "side" },
+          { "startMs": 12400, "endMs": 19200, "text": "随镜头缓缓转向背面，被遮挡的足逐渐显露出来。", "anchor": "reveal" },
+          { "startMs": 19200, "endMs": 26000, "text": "此时三只足都在视野中；遮挡来自观察角度，不代表原器缺损。", "anchor": "back" }
+        ]
+      },
+      "en-US": {
+        "title": "Side to Back: Finding the Occluded Leg",
+        "durationMs": 26000,
+        "editorialBoundaryNote": "Describes only leg visibility and perspective occlusion in the current digital reconstruction; makes no claims about damage, casting technique, or original finish.",
+        "cues": [
+          { "startMs": 0, "endMs": 6200, "text": "Begin by viewing this digital bronze ding quietly from the side.", "anchor": "side" },
+          { "startMs": 6200, "endMs": 12400, "text": "From here, two legs are visible while the third hides behind the vessel.", "anchor": "side" },
+          { "startMs": 12400, "endMs": 19200, "text": "As the camera turns smoothly toward the back, the hidden leg emerges.", "anchor": "reveal" },
+          { "startMs": 19200, "endMs": 26000, "text": "All three legs appear now; occlusion is a matter of angle, not damage.", "anchor": "back" }
+        ]
+      }
+    },
+    {
+      "id": "ding-ear",
+      "targetKey": "exhibit:heluo-bronze-ding-3d",
+      "zh-CN": {
+        "title": "立耳轮廓观察",
+        "durationMs": 18000,
+        "editorialBoundaryNote": "仅说明数字模型口沿上方可见的双耳外形与光线轮廓，不推断具体礼仪用途或年代。",
+        "cues": [
+          { "startMs": 0, "endMs": 6000, "text": "视线移至口沿上方，可见两侧对称竖立的器耳。", "anchor": "ear" },
+          { "startMs": 6000, "endMs": 12000, "text": "转动角度时，耳洞内壁与外缘在光影中形成清晰明暗。", "anchor": "ear" },
+          { "startMs": 12000, "endMs": 18000, "text": "当前色泽与质感属于数字渲染表现，仅供器形观察参考。", "anchor": "ear" }
+        ]
+      },
+      "en-US": {
+        "title": "Observing the Upright Handles",
+        "durationMs": 18000,
+        "editorialBoundaryNote": "Notes only the visible handle silhouette and lighting contrast on the digital mesh; avoids inferring ritual usage or period.",
+        "cues": [
+          { "startMs": 0, "endMs": 6000, "text": "Raise your gaze above the rim to see the pair of upright handles.", "anchor": "ear" },
+          { "startMs": 6000, "endMs": 12000, "text": "As you rotate, light separates the inner opening from the outer edge.", "anchor": "ear" },
+          { "startMs": 12000, "endMs": 18000, "text": "This finish is a digital rendering meant solely for examining form.", "anchor": "ear" }
+        ]
+      }
+    },
+    {
+      "id": "ding-motif",
+      "targetKey": "exhibit:heluo-bronze-ding-3d",
+      "zh-CN": {
+        "title": "腹部纹带与起伏光影",
+        "durationMs": 20000,
+        "editorialBoundaryNote": "仅引导观察数字模型腹部可见的浮雕纹带凹凸，不臆断铸造范线或纹饰寓意。",
+        "cues": [
+          { "startMs": 0, "endMs": 6600, "text": "环绕器腹可以看到一圈高低起伏的浮雕纹带。", "anchor": "motif" },
+          { "startMs": 6600, "endMs": 13400, "text": "切换斜掠光时，凸棱与凹槽的层次会比正光更加清晰。", "anchor": "motif" },
+          { "startMs": 13400, "endMs": 20000, "text": "此模型基于克利夫兰艺术博物馆 CC0 网格重制，不作工艺推断。", "anchor": "motif" }
+        ]
+      },
+      "en-US": {
+        "title": "Relief Band and Light Contrast",
+        "durationMs": 20000,
+        "editorialBoundaryNote": "Focuses strictly on visible surface relief in the digital model derived from CMA 1962.281 CC0 mesh; makes no foundry or iconographic claims.",
+        "cues": [
+          { "startMs": 0, "endMs": 6600, "text": "A raised decorative band wraps continuously around the vessel body.", "anchor": "motif" },
+          { "startMs": 6600, "endMs": 13400, "text": "Under raking light, ridges and recessed grooves read more clearly.", "anchor": "motif" },
+          { "startMs": 13400, "endMs": 20000, "text": "Built from the CMA 1962.281 CC0 mesh with no casting claims implied.", "anchor": "motif" }
+        ]
+      }
+    },
+    {
+      "id": "ding-feet",
+      "targetKey": "exhibit:heluo-bronze-ding-3d",
+      "zh-CN": {
+        "title": "三足支承与接地视角",
+        "durationMs": 19000,
+        "editorialBoundaryNote": "仅说明当前模型三足的相对位置与展台接地阴影，不作力学或原器保存状况推断。",
+        "cues": [
+          { "startMs": 0, "endMs": 6200, "text": "放低镜头，可以看到三只柱状足共同支承起圆腹。", "anchor": "feet" },
+          { "startMs": 6200, "endMs": 12600, "text": "在不同方位旋转时，足底与展台间的接触影随光位偏移。", "anchor": "feet" },
+          { "startMs": 12600, "endMs": 19000, "text": "若回到侧面，仍可直观复现一足被器腹挡住的视觉现象。", "anchor": "side" }
+        ]
+      },
+      "en-US": {
+        "title": "Three Legs and Grounded Contact",
+        "durationMs": 19000,
+        "editorialBoundaryNote": "Describes only visible geometry of the three legs and digital contact shadow on the plinth; avoids structural or conservation claims.",
+        "cues": [
+          { "startMs": 0, "endMs": 6200, "text": "Lower the view to see three cylindrical legs supporting the rounded body.", "anchor": "feet" },
+          { "startMs": 6200, "endMs": 12600, "text": "As light shifts around the plinth, soft contact shadows anchor each foot.", "anchor": "feet" },
+          { "startMs": 12600, "endMs": 19000, "text": "Return to the side view to reproduce how one leg falls behind the belly.", "anchor": "side" }
+        ]
+      }
+    },
+    {
+      "id": "stone-raking",
+      "targetKey": "exhibit:river-map-stone-raking",
+      "zh-CN": {
+        "title": "斜掠光与乌金墨拓阅读",
+        "durationMs": 22000,
+        "editorialBoundaryNote": "明确标注本石板为河洛数字博物馆原创概念展项，法线与凹槽图为光学增强衍生资产，不宣称为出土石刻扫描。",
+        "cues": [
+          { "startMs": 0, "endMs": 7200, "text": "这是一件河洛数字博物馆原创设计的概念图纹石板展项。", "anchor": "raking" },
+          { "startMs": 7200, "endMs": 14800, "text": "压低光源至斜掠角，线条两侧会立刻出现受光与背阴的反差。", "anchor": "raking" },
+          { "startMs": 14800, "endMs": 22000, "text": "切换墨拓模式，可借助离线烘焙凹谷掩膜更清晰地阅读纹路走向。", "anchor": "rubbing" }
+        ]
+      },
+      "en-US": {
+        "title": "Raking Light and Ink-Rubbing View",
+        "durationMs": 22000,
+        "editorialBoundaryNote": "Clearly identifies the stone slab as an original conceptual digital exhibit with derived optical maps, not an excavated stone scan.",
+        "cues": [
+          { "startMs": 0, "endMs": 7200, "text": "This carved slab is an original conceptual exhibit of Heluo Digital Museum.", "anchor": "raking" },
+          { "startMs": 7200, "endMs": 14800, "text": "Lowering the beam to a grazing angle reveals crisp ridges and shadows.", "anchor": "raking" },
+          { "startMs": 14800, "endMs": 22000, "text": "Switch to ink-rubbing mode to inspect line flow through the valley mask.", "anchor": "rubbing" }
+        ]
+      }
+    },
+    {
+      "id": "artifact-bronze-ding",
+      "targetKey": "artifact:heluo-bronze-ding",
+      "zh-CN": {
+        "title": "馆藏条目：河洛青铜鼎",
+        "durationMs": 21000,
+        "editorialBoundaryNote": "仅说明条目与 CMA 1962.281 CC0 参考重制的关联，以及多角度对照阅读方式，零年代/用途臆断。",
+        "cues": [
+          { "startMs": 0, "endMs": 7000, "text": "本馆数字青铜鼎参考克利夫兰艺术博物馆 CC0 网格制作。", "anchor": "side" },
+          { "startMs": 7000, "endMs": 14000, "text": "图版按正、侧、背、顶四向排列，方便与互动三维展柜对照。", "anchor": "back" },
+          { "startMs": 14000, "endMs": 21000, "text": "配乐与交互声均为现代 CC0 采样编排，供当代展陈聆听。", "anchor": "reveal" }
+        ]
+      },
+      "en-US": {
+        "title": "Catalog Entry: Heluo Bronze Ding",
+        "durationMs": 21000,
+        "editorialBoundaryNote": "States only provenance from CMA 1962.281 CC0 mesh and comparison with the four reference plates; explicitly notes modern CC0 audio.",
+        "cues": [
+          { "startMs": 0, "endMs": 7000, "text": "This digital bronze ding adapts the Cleveland Museum of Art CC0 mesh.", "anchor": "side" },
+          { "startMs": 7000, "endMs": 14000, "text": "Four plates align front, side, back, and top views with the 3D gallery.", "anchor": "back" },
+          { "startMs": 14000, "endMs": 21000, "text": "All audio uses modern CC0 sample arrangements, not ancient ritual music.", "anchor": "reveal" }
+        ]
+      }
+    },
+    {
+      "id": "artifact-jade-bi",
+      "targetKey": "artifact:river-map-jade-bi",
+      "zh-CN": {
+        "title": "馆藏条目：河图概念玉璧",
+        "durationMs": 19000,
+        "editorialBoundaryNote": "严格定位为原创概念玉器展示条目，从比例、孔径与留白角度引导观察，不虚构出土地点或断代。",
+        "cues": [
+          { "startMs": 0, "endMs": 6400, "text": "这是一件围绕“河图”意象创作的数字概念玉璧作品。", "anchor": "motif" },
+          { "startMs": 6400, "endMs": 12800, "text": "可以借助放大镜观察外缘厚薄、中央孔径与表面温润光感。", "anchor": "motif" },
+          { "startMs": 12800, "endMs": 19000, "text": "试着思考：若孔径更小、边缘更厚，整体轻盈感会怎样变化？", "anchor": "reveal" }
+        ]
+      },
+      "en-US": {
+        "title": "Catalog Entry: River Map Jade Bi",
+        "durationMs": 19000,
+        "editorialBoundaryNote": "Clearly framed as an original conceptual digital jade work exploring proportion, aperture, and light; no excavation or dating claims.",
+        "cues": [
+          { "startMs": 0, "endMs": 6400, "text": "This piece is an original conceptual digital jade bi inspired by river maps.", "anchor": "motif" },
+          { "startMs": 6400, "endMs": 12800, "text": "Use the loupe to examine rim thickness, aperture scale, and soft sheen.", "anchor": "motif" },
+          { "startMs": 12800, "endMs": 19000, "text": "Consider how a smaller opening or heavier rim would shift its balance.", "anchor": "reveal" }
+        ]
+      }
+    },
+    {
+      "id": "artifact-water-bird",
+      "targetKey": "artifact:water-bird-bronze",
+      "zh-CN": {
+        "title": "馆藏条目：水鸟青铜意象",
+        "durationMs": 19000,
+        "editorialBoundaryNote": "严格围绕姿态、双翼与材质光影引导审美阅读，不作历史年代、产地或墓葬背景断言。",
+        "cues": [
+          { "startMs": 0, "endMs": 6400, "text": "请留意这件概念展项昂首收翼的整体轮廓与平衡姿态。", "anchor": "side" },
+          { "startMs": 6400, "endMs": 12800, "text": "拖动放大镜细看肩羽转折与暗部光影的细腻过渡。", "anchor": "motif" },
+          { "startMs": 12800, "endMs": 19000, "text": "若将昂首改为低头、双翼展开，你感受到的氛围会有何不同？", "anchor": "reveal" }
+        ]
+      },
+      "en-US": {
+        "title": "Catalog Entry: Water Bird Bronze",
+        "durationMs": 19000,
+        "editorialBoundaryNote": "Invites aesthetic observation of posture, wings, and shading in the conceptual item; makes no dating or provenance assertions.",
+        "cues": [
+          { "startMs": 0, "endMs": 6400, "text": "Notice the balanced silhouette of the raised head and folded wings.", "anchor": "side" },
+          { "startMs": 6400, "endMs": 12800, "text": "Inspect the subtle transitions along wing contours with the loupe.", "anchor": "motif" },
+          { "startMs": 12800, "endMs": 19000, "text": "Imagine how lowering the head or spreading the wings shifts the mood.", "anchor": "reveal" }
+        ]
+      }
+    }
+  ]
+}

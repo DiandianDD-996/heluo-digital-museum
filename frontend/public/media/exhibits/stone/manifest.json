@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "revision": "river-map-stone-relief-v1",
+  "sourceImage": "frontend/public/media/editorial/explore-river-map-stone-user-v2.webp",
+  "sourceImageSha256": "1bc93530d4d797fcd32ecb47be11db1c532c25e0d93cbd72e13b1e08d69bef43",
+  "dimensions": {
+    "width": 900,
+    "height": 347
+  },
+  "totalBytes": 453588,
+  "byteBudget": 650000,
+  "normalConvention": "tangent-space-opengl-y-up",
+  "channels": {
+    "normal": {
+      "R": "Nx*0.5+0.5",
+      "G": "Ny*0.5+0.5",
+      "B": "Nz*0.5+0.5"
+    },
+    "reliefAo": {
+      "R": "Height",
+      "G": "HorizonAO",
+      "B": "ValleyMask",
+      "A": "StoneEdgeMask"
+    }
+  },
+  "files": [
+    {
+      "id": "normal",
+      "file": "river-map-stone-normal.webp",
+      "url": "/media/exhibits/stone/river-map-stone-normal.webp",
+      "width": 900,
+      "height": 347,
+      "mode": "RGB",
+      "encoding": "lossless",
+      "bytes": 358248,
+      "sha256": "7c4ffc99ee9588683fea26e43b9b15281f6c113d6fb8194288fd3f1e50319be0"
+    },
+    {
+      "id": "relief-ao",
+      "file": "river-map-stone-relief-ao.webp",
+      "url": "/media/exhibits/stone/river-map-stone-relief-ao.webp",
+      "width": 900,
+      "height": 347,
+      "mode": "RGBA",
+      "encoding": "near-lossless-q96",
+      "bytes": 95340,
+      "sha256": "a1d74a81de2b8d1a77319a1b762b748a38d3bbdaa27c1e99c91eacbf7c303e96"
+    }
+  ],
+  "editorialBoundary": "Derived procedural normal/relief/AO maps from the project's original conceptual river-map stone illustration; not a photogrammetry scan of an excavated archaeological artifact."
+}

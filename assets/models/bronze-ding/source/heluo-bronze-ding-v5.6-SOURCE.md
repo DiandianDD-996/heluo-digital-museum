@@ -49,3 +49,21 @@ Web 端数据由 export_heluo_ding_observation_path.py 从命名场景标记与�
 ## 回退
 
 将 Three.js 体验路径的数据导入恢复为 v5.5 时代实现即可回退本次前端相机路径；运行时仍使用原 v5.5 GLB。Blender 场景需回退时打开 heluo-bronze-ding-v5.5.blend。两者均为保留文件，本变更没有覆盖或删除旧版。
+
+## 2026-12-19 泳道 A 衍生高清对照图版（只读渲染自 v5.6 母版）
+
+通过 `assets/models/bronze-ding/source/render_bronze_ding_plates_v5_6.py` 在 Blender `5.2.0 LTS`（`BLENDER_EEVEE`，`AgX - Medium High Contrast`）下以只读方式打开 `heluo-bronze-ding-v5.6.blend` 渲染四视角（`37°` 透视相机，对齐 Three.js Y-up 坐标系），未修改 `.blend` 母版（渲染前后 SHA-256 均为 `DF0828A8D0D1031510BB4EC480AFCD28D3D3D7D88CF1B7DD281537C37E3E4BE8`）。
+
+- PNG 渲染原图：`assets/models/bronze-ding/preview/heluo-bronze-ding-v5.6-plate-{front,side,back,top}.png`（`960×720 RGB`）
+- 网页交付 WebP（8 张合计 `97,456 B`，预算上限 `420,000 B`）：
+
+| 文件 | 分辨率 | 字节 | SHA-256 |
+| --- | --- | ---: | --- |
+| `frontend/public/media/exhibits/views/bronze-ding-front.webp` | `960×720` | `19,366` | `9adb67ba2d17f3d910d93c91c9331690cbe7e9bda5da0f554646c2b3b90ffe4d` |
+| `frontend/public/media/exhibits/views/bronze-ding-front-thumb.webp` | `240×180` | `2,864` | `29af1bfff661a0f591a794b69104bedacf3fa9140352a45659ad4a4a8e7ebf51` |
+| `frontend/public/media/exhibits/views/bronze-ding-side.webp` | `960×720` | `18,782` | `342e06c9a718441b0cbd3e9385d3295399f74a73d98d5efe920aa229a8a5cdde` |
+| `frontend/public/media/exhibits/views/bronze-ding-side-thumb.webp` | `240×180` | `2,738` | `e16047e1145f990ec74d968066cf34ab681ad71525f3e72c6ec2ba83de1b28a6` |
+| `frontend/public/media/exhibits/views/bronze-ding-back.webp` | `960×720` | `18,290` | `d01af7f6941a10e8fa221716d237ee9b2a459fea7fa1d2681471e3273b272e04` |
+| `frontend/public/media/exhibits/views/bronze-ding-back-thumb.webp` | `240×180` | `2,766` | `1bd9638e54802698e90fdb60bbae0f46af6562381f6b078424f373e3369eb203` |
+| `frontend/public/media/exhibits/views/bronze-ding-top.webp` | `960×720` | `29,004` | `16d6e251ca1db2761d4273e5c9e0aca13810c70dafc6c60b973141486019a0e1` |
+| `frontend/public/media/exhibits/views/bronze-ding-top-thumb.webp` | `240×180` | `3,646` | `497439305fb150d911c7875699c62f54f40a3e38f8c606dac7640ff2e4c1c2f5` |
