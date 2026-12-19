@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "revision": "audiovisual-budget-v1",
+  "budgets": {
+    "bronzeDingViews": {
+      "directory": "media/exhibits/views",
+      "maxTotalBytes": 420000,
+      "maxPlateBytes": 85000,
+      "maxThumbBytes": 20000,
+      "allowedExtensions": [".webp"],
+      "expectedFiles": [
+        "bronze-ding-front.webp",
+        "bronze-ding-front-thumb.webp",
+        "bronze-ding-side.webp",
+        "bronze-ding-side-thumb.webp",
+        "bronze-ding-back.webp",
+        "bronze-ding-back-thumb.webp",
+        "bronze-ding-top.webp",
+        "bronze-ding-top-thumb.webp"
+      ]
+    },
+    "stoneReliefMaps": {
+      "directory": "media/exhibits/stone",
+      "maxTotalBytes": 650000,
+      "expectedDimensions": { "width": 900, "height": 347 },
+      "allowedExtensions": [".webp", ".json", ".md"],
+      "requiredDocs": ["SOURCES.md"],
+      "manifestFile": "manifest.json"
+    },
+    "posterLoops": {
+      "directory": "media/exhibits/loops",
+      "maxTotalBytes": 1200000,
+      "allowedExtensions": [".mp4", ".json", ".md"],
+      "requiredDocs": ["SOURCES.md"],
+      "manifestFile": "manifest.json"
+    },
+    "foley": {
+      "directory": "media/audio/foley",
+      "maxTotalBytes": 220000,
+      "allowedExtensions": [".m4a", ".json", ".md", ".txt"],
+      "requiredDocs": ["CREDITS.md", "LICENSE-CC0-1.0.txt", "LICENSE-VCSL-CC0-1.0.txt"],
+      "manifestFile": "manifest.json"
+    },
+    "ir": {
+      "directory": "media/audio/ir",
+      "maxTotalBytes": 180000,
+      "allowedExtensions": [".m4a", ".json", ".md"],
+      "requiredDocs": ["CREDITS.md"],
+      "manifestFile": "manifest.json"
+    },
+    "ambience": {
+      "directory": "media/audio/ambience",
+      "maxTotalBytes": 360000,
+      "allowedExtensions": [".m4a", ".json", ".md"],
+      "requiredDocs": ["CREDITS.md"],
+      "manifestFile": "manifest.json"
+    },
+    "narration": {
+      "directory": "media/audio/narration",
+      "maxTotalBytes": 3200000,
+      "maxClipBytes": 260000,
+      "allowedExtensions": [".m4a", ".json", ".md"],
+      "requiredDocs": ["CREDITS.md"],
+      "manifestFile": "manifest.json",
+      "expectedClipIds": [
+        "ding-discovery",
+        "ding-ear",
+        "ding-motif",
+        "ding-feet",
+        "stone-raking",
+        "artifact-bronze-ding",
+        "artifact-jade-bi",
+        "artifact-water-bird"
+      ],
+      "forbiddenTerms": [
+        "商代晚期铸造",
+        "西周早期铸造",
+        "失蜡法铸造",
+        "原器断裂",
+        "原器残缺",
+        "出土于洛阳",
+        "出土于偃师",
+        "墓葬随葬",
+        "古代礼乐复原",
+        "实录编钟",
+        "古琴实录",
+        "carbon-dated",
+        "excavated from",
+        "original fracture",
+        "lost-wax casting"
+      ]
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "revision": "room-tone-v1",
+  "license": "CC0-1.0",
+  "generationMethod": "Deterministic procedural filtered pink/brown noise (SciPy FFT shaping + Butterworth bandpass), strictly atonal.",
+  "totalBytes": 337779,
+  "byteBudget": 360000,
+  "tracks": [
+    {
+      "id": "hall-air",
+      "title": "展廊空气底噪",
+      "description": "开阔石廊的柔和低频空气感，严格无调性。",
+      "file": "hall-air.m4a",
+      "url": "/media/audio/ambience/hall-air.m4a",
+      "mimeType": "audio/mp4",
+      "durationSeconds": 18.0,
+      "sampleRate": 44100,
+      "channels": 2,
+      "nominalBitRate": 48000,
+      "integratedLufs": -40.22,
+      "peakDbfs": -28.59,
+      "monoCorrelation": 0.308,
+      "bytes": 112567,
+      "sha256": "27a6083e8c7ad213803c6a6e456416abdc1e7ce155c1b8f7921deaf4dfb73be0",
+      "loop": {
+        "method": "tail-folded-into-head-raised-cosine",
+        "crossfadeSeconds": 1.8
+      }
+    },
+    {
+      "id": "darkroom-air",
+      "title": "青铜暗房空气底噪",
+      "description": "深邃安静的暗房底噪，不抢占器物共鸣与低频呼吸。",
+      "file": "darkroom-air.m4a",
+      "url": "/media/audio/ambience/darkroom-air.m4a",
+      "mimeType": "audio/mp4",
+      "durationSeconds": 18.0,
+      "sampleRate": 44100,
+      "channels": 2,
+      "nominalBitRate": 48000,
+      "integratedLufs": -40.7,
+      "peakDbfs": -28.29,
+      "monoCorrelation": 0.4756,
+      "bytes": 112675,
+      "sha256": "44033419025ed931c41c62adee327ed30fc797cae8eeb26de12d222fce6bc5fc",
+      "loop": {
+        "method": "tail-folded-into-head-raised-cosine",
+        "crossfadeSeconds": 1.8
+      }
+    },
+    {
+      "id": "reading-air",
+      "title": "阅览室近场空气底噪",
+      "description": "近场轻柔宣纸与木质静读氛围，无嗡鸣、无音高。",
+      "file": "reading-air.m4a",
+      "url": "/media/audio/ambience/reading-air.m4a",
+      "mimeType": "audio/mp4",
+      "durationSeconds": 18.0,
+      "sampleRate": 44100,
+      "channels": 2,
+      "nominalBitRate": 48000,
+      "integratedLufs": -40.12,
+      "peakDbfs": -27.52,
+      "monoCorrelation": 0.5649,
+      "bytes": 112537,
+      "sha256": "9b6a0c18286f19e85db3b93f727d7d10e54a5694c3abb71e36dec014ec30c625",
+      "loop": {
+        "method": "tail-folded-into-head-raised-cosine",
+        "crossfadeSeconds": 1.8
+      }
+    }
+  ]
+}
