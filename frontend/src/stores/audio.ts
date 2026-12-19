@@ -8,17 +8,31 @@
  * every setter forwards to the singleton, which remains the single source
  * of truth for persistence.
  */
-import { computed, ref, watch } from 'vue'
-import { audioSystem, VOLUME_TIER_ORDER, type VolumeTier } from '../lib/audioSystem'
+import { computed, readonly, ref, watch } from 'vue'
+import {
+  audioSystem,
+  IDLE_NARRATION,
+  VOLUME_TIER_ORDER,
+  type NarrationClipId,
+  type NarrationLocale,
+  type NarrationSnapshot,
+  type OpeningCeremonySource,
+  type VolumeTier,
+} from '../lib/audioSystem'
 import type { MusicTrack } from '../lib/audioScenes'
 import { musicDirector } from '../lib/musicDirector'
-import { syncMediaSession } from '../lib/mediaSession'
 import { useLocale } from './locale'
 
 const enabled = ref(audioSystem.isEnabled())
 const sfxEnabled = ref(audioSystem.isSfxToggleOn())
 const musicEnabled = ref(audioSystem.isMusicToggleOn())
+const roomToneEnabled = ref(audioSystem.isRoomToneToggleOn())
 const volumeTier = ref<VolumeTier>(audioSystem.getVolumeTier())
+const narrationState = ref<NarrationSnapshot>(IDLE_NARRATION)
+
+audioSystem.subscribeNarration((snapshot) => {
+  narrationState.value = snapshot
+})
 
 const initialDirector = musicDirector.getState()
 const activeTrack = ref<MusicTrack | null>(initialDirector.activeTrack)
@@ -47,41 +61,79 @@ function sync() {
   enabled.value = audioSystem.isEnabled()
   sfxEnabled.value = audioSystem.isSfxToggleOn()
   musicEnabled.value = audioSystem.isMusicToggleOn()
+  roomToneEnabled.value = audioSystem.isRoomToneToggleOn()
   volumeTier.value = audioSystem.getVolumeTier()
   musicDirector.refresh()
   syncDirectorSnapshot()
 }
 
 let mediaSessionWired = false
+let mediaSessionMod: typeof import('../lib/mediaSession') | null = null
+let mediaSessionPromise: Promise<typeof import('../lib/mediaSession')> | null = null
 
 function ensureMediaSessionSync() {
   if (mediaSessionWired) return
   mediaSessionWired = true
   const { locale } = useLocale()
   watch(
-    [enabled, musicEnabled, volumeTier, activeTrack, isPausedByVisibility, isMusicPlaying, locale],
+    [enabled, musicEnabled, volumeTier, activeTrack, isPausedByVisibility, isMusicPlaying, narrationState, locale],
     () => {
       const playing = enabled.value && musicEnabled.value && volumeTier.value !== 'silent' && isMusicPlaying.value
       const paused = enabled.value && musicEnabled.value && isPausedByVisibility.value
-      syncMediaSession({
+      const snap = narrationState.value
+      const narrationActive = snap.state === 'playing' || snap.state === 'paused'
+      if (!playing && !paused && !narrationActive && !mediaSessionMod) return
+      const payload = {
         track: activeTrack.value,
         isPlaying: playing,
         isPaused: paused,
         locale: locale.value,
+        narration: narrationActive
+          ? {
+            title: snap.title ?? snap.clipId ?? (locale.value === 'en-US' ? 'Curatorial Guide' : '策展语音导览'),
+            isPlaying: snap.state === 'playing',
+            isPaused: snap.state === 'paused',
+            durationMs: snap.durationMs,
+            currentTimeMs: snap.currentTimeMs,
+          }
+          : null,
         onPlay: () => {
+          if (narrationActive && snap.state === 'paused') {
+            audioSystem.resumeNarration()
+            return
+          }
           if (!audioSystem.isEnabled()) audioSystem.enable()
           if (!audioSystem.isMusicToggleOn()) audioSystem.setMusicEnabled(true)
           sync()
         },
         onPause: () => {
+          if (narrationActive && snap.state === 'playing') {
+            audioSystem.pauseNarration()
+            return
+          }
           audioSystem.setMusicEnabled(false)
           sync()
         },
         onStop: () => {
+          if (narrationActive) {
+            audioSystem.stopNarration()
+          }
           audioSystem.disable()
           sync()
         },
-      })
+        onSeekTo: (timeMs: number) => {
+          if (narrationActive) audioSystem.seekNarration(timeMs)
+        },
+      }
+      if (mediaSessionMod) {
+        mediaSessionMod.syncMediaSession(payload)
+        return
+      }
+      mediaSessionPromise ??= import('../lib/mediaSession')
+      void mediaSessionPromise.then((mod) => {
+        mediaSessionMod = mod
+        mod.syncMediaSession(payload)
+      }).catch(() => { mediaSessionPromise = null })
     },
     { immediate: true },
   )
@@ -93,6 +145,8 @@ export function useAudio() {
   const isEnabled = computed(() => enabled.value)
   const isSfxOn = computed(() => sfxEnabled.value)
   const isMusicOn = computed(() => musicEnabled.value)
+  const isRoomToneOn = computed(() => roomToneEnabled.value)
+  const narration = readonly(narrationState)
   const tier = computed(() => volumeTier.value)
   /** True when sound is on but nothing can currently be heard — the header
    *  uses this to show a "muted" state that is distinct from "off". */
@@ -128,6 +182,11 @@ export function useAudio() {
     sync()
   }
 
+  function setRoomToneEnabled(value: boolean) {
+    audioSystem.setRoomToneEnabled(value)
+    sync()
+  }
+
   function setVolumeTier(value: VolumeTier) {
     audioSystem.setVolumeTier(value)
     sync()
@@ -143,6 +202,30 @@ export function useAudio() {
     syncDirectorSnapshot()
   }
 
+  function playNarration(clipId: NarrationClipId, locale: NarrationLocale = 'zh-CN') {
+    return audioSystem.playNarration(clipId, locale)
+  }
+
+  function pauseNarration() {
+    audioSystem.pauseNarration()
+  }
+
+  function resumeNarration() {
+    audioSystem.resumeNarration()
+  }
+
+  function stopNarration() {
+    audioSystem.stopNarration()
+  }
+
+  function seekNarration(ms: number) {
+    audioSystem.seekNarration(ms)
+  }
+
+  function triggerOpeningCeremony(source: OpeningCeremonySource) {
+    return audioSystem.triggerOpeningCeremony(source)
+  }
+
   return {
     enabled,
     isEnabled,
@@ -156,6 +239,9 @@ export function useAudio() {
     isSfxOn,
     musicEnabled,
     isMusicOn,
+    roomToneEnabled,
+    isRoomToneOn,
+    narration,
     volumeTier,
     tier,
     tierOrder: VOLUME_TIER_ORDER,
@@ -164,9 +250,16 @@ export function useAudio() {
     disable,
     setSfxEnabled,
     setMusicEnabled,
+    setRoomToneEnabled,
     setVolumeTier,
     setManualTrack,
     resumePlayback,
+    playNarration,
+    pauseNarration,
+    resumeNarration,
+    stopNarration,
+    seekNarration,
+    triggerOpeningCeremony,
     sync,
   }
 }

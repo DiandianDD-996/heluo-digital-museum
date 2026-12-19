@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   start: vi.fn(), stop: vi.fn(), pause: vi.fn(), ensureBus: vi.fn(),
   switchAmbience: vi.fn(), stopAmbience: vi.fn(),
+  setReverbRoom: vi.fn(), switchRoomTone: vi.fn(), pauseRoomTone: vi.fn(), pauseNarration: vi.fn(),
   state: { enabled: false, music: true, context: null as unknown, ambience: null as string | null },
   failure: null as (() => void) | null,
 }))
@@ -32,6 +33,10 @@ vi.mock('./audioSystem', () => ({
     switchAmbience: (scene: string) => { mocks.state.ambience = scene; return mocks.switchAmbience(scene) },
     stopAmbience: () => { mocks.state.ambience = null; mocks.stopAmbience() },
     getAmbienceScene: () => mocks.state.ambience,
+    setReverbRoom: mocks.setReverbRoom,
+    switchRoomTone: mocks.switchRoomTone,
+    pauseRoomTone: mocks.pauseRoomTone,
+    pauseNarration: mocks.pauseNarration,
   },
 }))
 
@@ -249,5 +254,20 @@ describe('recorded music director', () => {
     expect(musicDirector.getState().manualTrack).toBeNull()
     expect(mocks.start.mock.lastCall?.[2]).toBe('store')
     unsub()
+  })
+
+  it('syncs reverbRoom, roomTone, and pauses roomTone/narration on visibility hide', () => {
+    enable('exhibit-detail', 'heluo-bronze-ding-3d')
+    expect(mocks.setReverbRoom).toHaveBeenLastCalledWith('bronze-darkroom')
+    expect(mocks.switchRoomTone).toHaveBeenLastCalledWith('darkroom-air')
+
+    musicDirector.setRoute('admin')
+    expect(mocks.setReverbRoom).toHaveBeenLastCalledWith('catalog-nearfield')
+    expect(mocks.switchRoomTone).toHaveBeenLastCalledWith(null)
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(mocks.pauseRoomTone).toHaveBeenCalledOnce()
+    expect(mocks.pauseNarration).toHaveBeenCalledOnce()
   })
 })
