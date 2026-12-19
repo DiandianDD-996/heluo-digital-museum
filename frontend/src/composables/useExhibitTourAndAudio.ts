@@ -1,7 +1,7 @@
 import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import type AcousticRuler from '../components/AcousticRuler.vue'
-import { audioSystem } from '../lib/audioSystem'
+import { audioSystem, type CuratorialLightPreset, type OpeningCeremonySource } from '../lib/audioSystem'
 import { GUIDE_EXHIBIT_SLUG, type GuidePartName } from '../lib/guideTypes'
 import type { useLuoshengStore } from '../stores/luoshengStore'
 
@@ -26,6 +26,7 @@ export interface ExhibitViewerController {
   playObservationPath: () => void
   cancelObservationPath: () => void
   setObservationView: (pose: 'side' | 'back') => void
+  setLightPreset?: (preset: CuratorialLightPreset) => void
 }
 
 export interface MicroTourStop {
@@ -74,6 +75,8 @@ export function getExhibitDetailCopy(locale: string, isStoneRakingExhibit: boole
     openDrawer: '展品档案',
     closeDrawer: '收起档案',
     spatialGuide: '空间标尺',
+    curatorialGuideBtn: '策展导览',
+    lightPresetTitle: '策展打光',
     microTourBtn: '3 步微导览',
     microTourPaused: '已交还手动视角 · 可继续下一步',
     microTourPlaying: '自动巡礼中 · 拖拽模型可随时接管',
@@ -150,6 +153,8 @@ export function getExhibitDetailCopy(locale: string, isStoneRakingExhibit: boole
     openDrawer: 'Object Plaque',
     closeDrawer: 'Hide Plaque',
     spatialGuide: 'Spatial Scale',
+    curatorialGuideBtn: 'Captions',
+    lightPresetTitle: 'Lighting',
     microTourBtn: '3-Step Tour',
     microTourPaused: 'Manual orbit active · Step whenever ready',
     microTourPlaying: 'Guided tour active · Drag anytime to take over',
@@ -234,7 +239,7 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
   focusedPart: Ref<GuidePartName | null>
   mobileInfoOpen: Ref<boolean>
   acousticRulerRef: Ref<InstanceType<typeof AcousticRuler> | null>
-  audio: { enabled: Ref<boolean>; enable: () => void }
+  audio: { enabled: Ref<boolean>; enable: () => void; triggerOpeningCeremony?: (source: OpeningCeremonySource) => Promise<boolean> }
   guideStore: ReturnType<typeof useLuoshengStore> | null
   activateViewer: () => void
   selectMode: (mode: 'solid' | 'points') => void
@@ -301,6 +306,7 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
 
   function acceptDarkroomInvite() {
     audio.enable()
+    void audio.triggerOpeningCeremony?.('darkroom-invite')
   }
 
   function dismissDarkroomInvite() {

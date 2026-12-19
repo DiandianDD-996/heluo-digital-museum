@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build && node scripts/bundle-budget.mjs && node scripts/music-assets-budget.mjs",
+    "budget:audiovisual": "node scripts/audiovisual-assets-budget.mjs",
+    "build": "vue-tsc -b && vite build && node scripts/bundle-budget.mjs && node scripts/music-assets-budget.mjs && node scripts/audiovisual-assets-budget.mjs",
     "preview": "vite preview",
     "perf:mobile": "node scripts/performance-audit.mjs --mobile",
     "perf:pointer": "node scripts/performance-audit.mjs",

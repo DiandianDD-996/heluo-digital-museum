@@ -142,7 +142,7 @@
   }
 
   /* Preset-calibrated card spotlight tones */
-  html[data-light-preset="luoshui"] .artifact-awaken-surface::before {
+  html[data-light-preset="daylight"] .artifact-awaken-surface::before {
     background:
       radial-gradient(
         290px circle at var(--awaken-x) var(--awaken-y),
@@ -163,7 +163,7 @@
       );
   }
 
-  html[data-light-preset="kintsugi"] .artifact-awaken-surface::before {
+  html[data-light-preset="raking"] .artifact-awaken-surface::before {
     background:
       radial-gradient(
         250px circle at var(--awaken-x) var(--awaken-y),
@@ -261,7 +261,7 @@
       );
   }
 
-  html[data-light-preset="luoshui"] [data-pointer-surface][data-pointer-spotlight="true"]::before {
+  html[data-light-preset="daylight"] [data-pointer-surface][data-pointer-spotlight="true"]::before {
     background: radial-gradient(
       360px circle at var(--pointer-x) var(--pointer-y),
       oklch(94% 0.028 84 / 0.90) 0%,
@@ -271,7 +271,7 @@
     );
   }
 
-  html[data-light-preset="luoshui"] [data-pointer-surface][data-pointer-spotlight="true"]::after {
+  html[data-light-preset="daylight"] [data-pointer-surface][data-pointer-spotlight="true"]::after {
     background-image:
       var(--pattern-brocade-lit),
       radial-gradient(
@@ -294,7 +294,7 @@
       );
   }
 
-  html[data-light-preset="kintsugi"] [data-pointer-surface][data-pointer-spotlight="true"]::before {
+  html[data-light-preset="raking"] [data-pointer-surface][data-pointer-spotlight="true"]::before {
     background: radial-gradient(
       320px circle at var(--pointer-x) var(--pointer-y),
       oklch(88% 0.12 82 / 0.98) 0%,
@@ -487,19 +487,19 @@
   }
 
   /* Preset-specific cursor halo personalities — kept whisper-quiet and architectural */
-  .pointer-cursor[data-preset="luoshui"] .pointer-cursor__halo {
+  .pointer-cursor[data-preset="daylight"] .pointer-cursor__halo {
     --cursor-halo-size: 26px;
     border-color: var(--cursor-halo-rim);
     background: transparent;
     box-shadow: none;
   }
 
-  .pointer-cursor[data-preset="luoshui"] .pointer-cursor__halo::after {
+  .pointer-cursor[data-preset="daylight"] .pointer-cursor__halo::after {
     background: conic-gradient(from 24deg, transparent 0deg 250deg, var(--cursor-halo-glint) 305deg 348deg, transparent 360deg);
     opacity: 0.92;
   }
 
-  html[data-theme="dark"] .pointer-cursor[data-preset="luoshui"] .pointer-cursor__halo {
+  html[data-theme="dark"] .pointer-cursor[data-preset="daylight"] .pointer-cursor__halo {
     border-color: oklch(86% 0.044 80 / 0.34);
     background: radial-gradient(circle, oklch(96% 0.018 84 / 0.14) 0%, oklch(84% 0.044 78 / 0.07) 42%, oklch(76% 0.036 74 / 0.04) 68%, transparent 82%);
     box-shadow: 0 0 18px -6px oklch(86% 0.048 78 / 0.32);
@@ -516,7 +516,7 @@
     background: radial-gradient(circle, oklch(86% 0.09 82 / 0.14) 0%, transparent 72%);
   }
 
-  .pointer-cursor[data-preset="kintsugi"] .pointer-cursor__halo {
+  .pointer-cursor[data-preset="raking"] .pointer-cursor__halo {
     --cursor-halo-size: 34px;
     box-shadow: 0 0 14px -4px oklch(82% 0.11 82 / 0.42);
   }

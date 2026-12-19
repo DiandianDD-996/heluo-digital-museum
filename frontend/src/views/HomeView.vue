@@ -29,6 +29,11 @@ const syncPointerField = () => { showPointerField.value = hoverPointer?.matches 
 const root = ref<HTMLElement | null>(null)
 const heluoPattern = ref<InstanceType<HeluoPatternComponent> | null>(null)
 const patternComponent = shallowRef<HeluoPatternComponent | null>(null)
+const armillaryBreath = ref(0)
+const ceremonyBloom = ref(false)
+const showTyndallBeam = ref(false)
+let energyUnsubscribe: (() => void) | null = null
+let ceremonyTimer: ReturnType<typeof setTimeout> | undefined
 let gsapContext: { revert: () => void } | undefined
 let unmounted = false
 
@@ -128,6 +133,34 @@ function handleHeroImageError() {
 }
 
 
+function handleHeroImageLoad() {
+  if (showTyndallBeam.value || unmounted) return
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  if (window.innerWidth < 1024) return
+  if (document.documentElement.dataset.performanceTier !== 'full') return
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  showTyndallBeam.value = true
+}
+
+function handleOpeningCeremony() {
+  if (unmounted || ceremonyBloom.value) return
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  ceremonyBloom.value = true
+  if (ceremonyTimer) clearTimeout(ceremonyTimer)
+  ceremonyTimer = setTimeout(() => {
+    ceremonyBloom.value = false
+  }, 1150)
+  if (!patternComponent.value && document.documentElement.dataset.performanceTier === 'full') {
+    void import('../components/HeluoPattern.vue').then(({ default: Pattern }) => {
+      if (unmounted) return
+      patternComponent.value = Pattern
+      setTimeout(() => {
+        if (!unmounted) patternComponent.value = null
+      }, 1100)
+    }).catch(() => {})
+  }
+}
+
 function shouldLoadHomeGsap() {
   if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
   return document.documentElement.dataset.performanceTier === 'full'
@@ -177,7 +210,6 @@ async function revealHome() {
             strokeDashoffset: 0,
             duration: 0.28,
             ease: 'power2.inOut',
-            onStart: () => void audioSystem.playInteraction('click', { rate: 0.88, volume: 0.34, pan: 0 }),
           }, 0)
         }
         if (glow) {
@@ -199,7 +231,6 @@ async function revealHome() {
           opacity: 0,
           duration: 0.24,
           ease: 'power2.in',
-          onStart: () => void audioSystem.playTransition('reveal', { volume: 0.24 }),
           onComplete: () => { patternComponent.value = null },
         }, 0.24)
         .from('.corridor-home__hero-media', { scale: 1.02, duration: 0.65, ease: 'power2.out', clearProps: 'transform' }, 0)
@@ -208,7 +239,6 @@ async function revealHome() {
           y: 10,
           duration: 0.28,
           clearProps: 'opacity,visibility,transform',
-          onStart: () => void audioSystem.playInteraction('awaken-jade', { volume: 0.24 }),
         }, 0)
         .from('[data-motion="intro-title"]', { autoAlpha: 0, duration: 0.14, clearProps: 'opacity,visibility' }, 0.02)
         .from('[data-motion="intro-title-line"]', {
@@ -327,12 +357,21 @@ onMounted(async () => {
     }
   }
   await nextTick()
+  if (document.documentElement.dataset.performanceTier !== 'constrained'
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    energyUnsubscribe = audioSystem.subscribeLowBandEnergy((sample) => {
+      armillaryBreath.value = sample.active ? sample.lowBand : 0
+    })
+  }
   void revealHome()
 })
 
 onBeforeUnmount(() => {
   rulerObserver?.disconnect()
   hoverPointer?.removeEventListener?.('change', syncPointerField)
+  energyUnsubscribe?.()
+  energyUnsubscribe = null
+  if (ceremonyTimer) clearTimeout(ceremonyTimer)
   unmounted = true
   gsapContext?.revert()
 })
@@ -354,11 +393,25 @@ onBeforeUnmount(() => {
           alt=""
           fetchpriority="high"
           decoding="async"
+          @load="handleHeroImageLoad"
           @error="handleHeroImageError"
         />
       </picture>
       <div class="home-cover__veil" data-motion="hero-veil" aria-hidden="true"></div>
-      <svg class="home-cover__armillary" viewBox="0 0 640 640" fill="none" aria-hidden="true">
+      <div
+        v-if="showTyndallBeam"
+        class="home-cover__tyndall"
+        data-testid="home-tyndall-beam"
+        aria-hidden="true"
+      ></div>
+      <svg
+        class="home-cover__armillary"
+        :class="{ 'is-ceremony-bloom': ceremonyBloom }"
+        :style="{ '--armillary-breath': armillaryBreath.toFixed(4) }"
+        viewBox="0 0 640 640"
+        fill="none"
+        aria-hidden="true"
+      >
         <g class="home-cover__armillary-outer" stroke="currentColor" stroke-width="0.65">
           <circle cx="320" cy="320" r="292" stroke-dasharray="5 9" />
           <circle cx="320" cy="320" r="244" />
@@ -427,7 +480,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div ref="rulerSlot" class="home-cover__ruler">
-        <AcousticRuler v-if="showRuler" variant="hero" default-track="home" />
+        <AcousticRuler
+          v-if="showRuler"
+          variant="hero"
+          default-track="home"
+          @ceremony-triggered="handleOpeningCeremony"
+        />
       </div>
     </section>
 

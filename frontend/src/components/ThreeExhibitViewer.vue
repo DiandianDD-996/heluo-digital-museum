@@ -148,15 +148,15 @@ const LIGHT_PRESET_RIG: Record<
   }
 > = {
   daylight: {
-    light: { exposure: 1.08, env: 0.96, hemi: 1.48, key: 128, keyPos: [2.8, 8.2, 4.1], keyAngle: 0.56, fill: 6.4, rim: 6.6, rimPos: [0, 4.2, -4.6], front: 8.6 },
+    light: { exposure: 1.16, env: 1.12, hemi: 1.74, key: 138, keyPos: [2.8, 8.2, 4.1], keyAngle: 0.56, fill: 7.4, rim: 7.4, rimPos: [0, 4.2, -4.6], front: 10.6 },
     dark: { exposure: 1.12, env: 1.04, hemi: 1.24, key: 138, keyPos: [2.8, 8.0, 4.0], keyAngle: 0.54, fill: 6.8, rim: 8.8, rimPos: [0, 4.2, -4.5], front: 8.2 },
   },
   spotlight: {
-    light: { exposure: 1.06, env: 0.88, hemi: 1.08, key: 146, keyPos: [2.5, 7.6, 3.6], keyAngle: 0.46, fill: 4.8, rim: 8.4, rimPos: [0, 4.0, -4.3], front: 6.8 },
+    light: { exposure: 1.13, env: 1.02, hemi: 1.32, key: 154, keyPos: [2.5, 7.6, 3.6], keyAngle: 0.46, fill: 5.8, rim: 9.2, rimPos: [0, 4.0, -4.3], front: 8.4 },
     dark: { exposure: 1.1, env: 1.06, hemi: 0.92, key: 162, keyPos: [2.4, 7.4, 3.5], keyAngle: 0.44, fill: 5.4, rim: 12.4, rimPos: [-0.4, 3.9, -4.2], front: 7.4 },
   },
   raking: {
-    light: { exposure: 1.04, env: 0.78, hemi: 0.72, key: 168, keyPos: [6.4, 2.35, 1.9], keyAngle: 0.42, fill: 2.8, rim: 13.8, rimPos: [-3.2, 2.6, -4.0], front: 3.4 },
+    light: { exposure: 1.1, env: 0.9, hemi: 0.88, key: 174, keyPos: [6.4, 2.35, 1.9], keyAngle: 0.42, fill: 3.6, rim: 14.4, rimPos: [-3.2, 2.6, -4.0], front: 4.5 },
     dark: { exposure: 1.08, env: 0.92, hemi: 0.58, key: 184, keyPos: [6.6, 2.15, 1.75], keyAngle: 0.4, fill: 3.1, rim: 17.5, rimPos: [-3.5, 2.5, -3.9], front: 3.6 },
   },
 }

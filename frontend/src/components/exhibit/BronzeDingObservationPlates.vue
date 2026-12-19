@@ -144,10 +144,17 @@ function saveToJournal() {
   background: var(--surface-subtle);
   color: inherit;
   text-align: start;
+  transition: border-color var(--duration-fast) var(--ease-curatorial),
+              box-shadow var(--duration-fast) var(--ease-curatorial);
 }
 
 button.bronze-observation-plaque__view {
   cursor: pointer;
+}
+
+button.bronze-observation-plaque__view:hover {
+  border-color: var(--accent-bronze);
+  box-shadow: var(--shadow-sm);
 }
 
 .bronze-observation-plaque__view:focus-visible,
@@ -161,7 +168,10 @@ button.bronze-observation-plaque__view {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: contain;
-  background: var(--surface-vitrine);
+  padding: 0.5rem;
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 48%, color-mix(in oklch, var(--accent-bronze) 8%, transparent) 0%, transparent 74%),
+    var(--surface-vitrine);
 }
 
 .bronze-observation-plaque__caption {

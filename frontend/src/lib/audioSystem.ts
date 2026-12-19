@@ -145,6 +145,7 @@ class MuseumAudioSystem {
   private listenedContext: AudioContext | null = null
   private contextStateCallbacks = new Set<(state: string) => void>()
 
+  private spatialListenerSeq = 0
   private extMod: typeof import('./soundSynthesis') | null = null
   private reverbRoom: ReverbRoomId = 'corridor'
   private currentRoomTone: RoomToneId | null = null
@@ -434,9 +435,12 @@ class MuseumAudioSystem {
   getReverbRoom(): ReverbRoomId { return this.reverbRoom }
 
   setSpatialListener(params: SpatialListenerParams | null): void {
+    const seq = ++this.spatialListenerSeq
     this.extMod?.setSpaceListener(this.host, params)
     if (params && !this.extMod && this.context) {
-      void this.getExt().then((m) => m.setSpaceListener(this.host, params)).catch(() => {})
+      void this.getExt().then((m) => {
+        if (seq === this.spatialListenerSeq) m.setSpaceListener(this.host, params)
+      }).catch(() => {})
     }
   }
 

@@ -129,7 +129,7 @@ const lightSwitcherRoutes = ['explore', 'exhibits', 'appointment', 'shop']
 const showLightDebugDock = computed(() => (
   !isAdminRoute.value
   && lightSwitcherRoutes.includes(String(route.name))
-  && route.query.debugLights === '1'
+  && (route.name === 'exhibits' || route.query.debugLights === '1')
 ))
 const showFloatingGuide = computed(() => (
   Boolean(SiteGuide)

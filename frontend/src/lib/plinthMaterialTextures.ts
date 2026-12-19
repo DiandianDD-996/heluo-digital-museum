@@ -117,10 +117,10 @@ export function generateBasaltNoiseFields(size = 256, seed = 19620281): {
 export function generateContactAoField(
   size = 256,
   tripodLobes: ReadonlyArray<{ angleRad: number; radiusNorm: number; spread?: number; strength?: number }> = [
-    // Approximate tripod footprint aligned with the bronze ding front-two / rear-one symmetry
-    { angleRad: Math.PI / 2, radiusNorm: 0.29, spread: 0.14, strength: 0.72 },
-    { angleRad: Math.PI / 2 + (Math.PI * 2) / 3, radiusNorm: 0.29, spread: 0.14, strength: 0.72 },
-    { angleRad: Math.PI / 2 + (Math.PI * 4) / 3, radiusNorm: 0.29, spread: 0.14, strength: 0.72 },
+    // Aligned with bronze ding geometry: two front legs (left/right) and one rear-center leg
+    { angleRad: -Math.PI / 2, radiusNorm: 0.32, spread: 0.16, strength: 0.68 },
+    { angleRad: -Math.PI / 2 + (Math.PI * 2) / 3, radiusNorm: 0.32, spread: 0.16, strength: 0.68 },
+    { angleRad: -Math.PI / 2 + (Math.PI * 4) / 3, radiusNorm: 0.32, spread: 0.16, strength: 0.68 },
   ],
 ): Uint8ClampedArray {
   const data = new Uint8ClampedArray(size * size * 4)

@@ -1,6 +1,6 @@
 import type { Directive } from 'vue'
 import { audioSystem } from '../lib/audioSystem'
-import { MATERIAL_PARTICLE_PRESETS, type ParticleSystem } from '../lib/particleSystem'
+import type { ParticleSystem } from '../lib/particleSystem'
 
 /**
  * v-artifact-awaken
@@ -64,7 +64,10 @@ function shouldAnimate(): boolean {
 }
 
 function particleBudget(): number {
-  return 0
+  if (!shouldAnimate()) return 0
+  if (document.documentElement.dataset.performanceTier !== 'full') return 0
+  if (!window.matchMedia?.('(pointer: fine) and (hover: hover)').matches) return 0
+  return 5
 }
 
 function ensureCanvas(state: AwakenState): HTMLCanvasElement {
@@ -120,7 +123,7 @@ async function handleEnter(state: AwakenState, event: PointerEvent) {
   if (budget > 0 && state.container.classList.contains('is-awakened')) {
     const canvas = ensureCanvas(state)
     if (!state.particleSystem) {
-      const { createParticleSystem } = await import('../lib/particleSystem')
+      const { createParticleSystem, MATERIAL_PARTICLE_PRESETS } = await import('../lib/particleSystem')
       if (!state.element.isConnected || !state.container.classList.contains('is-awakened')) return
       state.particleSystem ??= createParticleSystem(canvas, MATERIAL_PARTICLE_PRESETS[state.material])
     }
@@ -135,7 +138,7 @@ function handleMove(state: AwakenState, event: PointerEvent) {
   if (!shouldAnimate() || !state.container.classList.contains('is-awakened')) return
   const { x, y } = syncAwakenPointer(state, event)
   const now = performance.now()
-  if (state.particleSystem && now - state.lastEmitAt > 240) {
+  if (state.particleSystem && now - state.lastEmitAt > 480) {
     state.lastEmitAt = now
     state.particleSystem.emit(1, x, y)
   }

@@ -213,6 +213,7 @@ export function stopNarrationExt(): void { narrationRef?.stop() }
 export function seekNarrationExt(ms: number): void { narrationRef?.seek(ms) }
 
 export async function triggerOpeningCeremonyExt(host: AudioRuntimeHost, source: OpeningCeremonySource): Promise<boolean> {
+  if (!host.isEnabled() || !host.isSfxEnabled()) return false
   try {
     if (!ceremonyRef) {
       ceremonyPromise ??= import('./openingCeremony')

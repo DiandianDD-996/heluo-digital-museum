@@ -5,15 +5,17 @@ import { apiGet } from '../lib/api'
 import { artifactPlateTransitionStyle, markActiveArtifactPlate } from '../lib/inkTransitions'
 import { readPrefetchCache, schedulePrefetch } from '../lib/prefetch'
 import { mediaSrcset } from '../lib/responsiveMedia'
-import { audioSystem } from '../lib/audioSystem'
+import { audioSystem, type NarrationClipId } from '../lib/audioSystem'
 import { localizedContent } from '../lib/contentLocale'
 import { getCuratorialMaterialProfile } from '../lib/curatorialSwatches'
+import { resolveScrollytellingFocalPoint } from '../lib/scrollytellingFocalMap'
 import type { ArticleDetail, ArtifactDetail } from '../lib/content'
 import InlineStatus from '../components/InlineStatus.vue'
 import LoadingSkeleton from '../components/LoadingSkeleton.vue'
 import PlainTextLinks from '../components/PlainTextLinks.vue'
 import { GUIDE_ARTIFACT_SLUG, GUIDE_EXHIBIT_SLUG } from '../lib/guideTypes'
 import { useLocale } from '../stores/locale'
+import { useAudio } from '../stores/audio'
 import { useCuratorialBookmarks } from '../stores/curatorialBookmarks'
 import { guideEnabled, useLuoshengStore } from '../stores/luoshengStore'
 
@@ -21,8 +23,10 @@ const route = useRoute()
 const LuoshengPreset = guideEnabled
   ? defineAsyncComponent(() => import('../components/LuoshengPreset.vue')) : null
 const ArtifactLoupeStage = defineAsyncComponent(() => import('../components/ArtifactLoupeStage.vue'))
+const NarrationCaptionBar = defineAsyncComponent(() => import('../components/exhibit/NarrationCaptionBar.vue'))
 const router = useRouter()
 const { locale } = useLocale()
+const audio = useAudio()
 const imageFailed = ref(false)
 const isEnglish = computed(() => locale.value === 'en-US')
 
@@ -217,6 +221,38 @@ const exhibitCoverOverrides: Record<string, string> = {
 const exhibitThumb = (exhibit: ArtifactDetail['exhibits'][number]) => exhibitCoverOverrides[exhibit.slug] ?? exhibit.coverImageUrl
 
 const contents = computed(() => contentBlocks.value.flatMap((block, index) => block.heading ? [{ title: block.text, id: `reading-section-${index}` }] : []))
+const ARTIFACT_NARRATION_MAP: Record<string, NarrationClipId> = {
+  'heluo-bronze-ding': 'artifact-bronze-ding',
+  'river-map-jade-bi': 'artifact-jade-bi',
+  'water-bird-bronze': 'artifact-water-bird',
+}
+const detailNarrationClipId = computed<NarrationClipId | null>(() => {
+  if (!artifact.value) return null
+  return ARTIFACT_NARRATION_MAP[artifact.value.slug] ?? null
+})
+const activeSectionIndex = computed(() => {
+  if (!contents.value.length) return 0
+  const idx = contents.value.findIndex((item) => item.id === activeSectionId.value)
+  return idx >= 0 ? idx : 0
+})
+const scrollytellingFocal = computed(() => (
+  detail.value ? resolveScrollytellingFocalPoint(detail.value.slug, activeSectionIndex.value) : null
+))
+const scrollytellingImageStyle = computed(() => {
+  const focal = scrollytellingFocal.value
+  if (!focal) return undefined
+  return {
+    transformOrigin: `${focal.originX}% ${focal.originY}%`,
+    transform: `scale(${focal.scale})`,
+  }
+})
+function handleLoupeFeedback(payload: { kind: 'toggle' | 'zoom' | 'lightbox-open' | 'lightbox-close'; zoom?: number }) {
+  if (payload.kind === 'zoom') {
+    void audioSystem.playSpatialCue('raking-tick', { volume: 0.14 })
+    return
+  }
+  void audioSystem.playSpatialCue('loupe-latch', { volume: 0.2 })
+}
 const isConcept = computed(() => (artifact.value ?? article.value)?.title.includes('概念展品') ?? false)
 const bookmarks = useCuratorialBookmarks()
 const currentBookmarkKind = computed(() => (isArtifact.value ? 'artifact' : 'article') as 'artifact' | 'article')
@@ -307,6 +343,7 @@ async function loadDetail() {
   imageFailed.value = false
   activeSectionId.value = ''
   narrativeCue = 'idle'
+  audio.stopNarration()
 
   const cached = isArtifact.value
     ? readPrefetchCache<ArtifactDetail>(apiPath)
@@ -355,10 +392,14 @@ function updateReadingProgress() {
   const max = document.documentElement.scrollHeight - window.innerHeight
   readingProgress.value = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
   if (contents.value.length) {
+    const threshold = Math.min(280, Math.max(160, Math.round(window.innerHeight * 0.36)))
     let current = contents.value[0]!.id
     for (const item of contents.value) {
       const el = document.getElementById(item.id)
-      if (el && el.getBoundingClientRect().top <= 160) current = item.id
+      if (el && el.getBoundingClientRect().top <= threshold) current = item.id
+    }
+    if (max > 0 && window.scrollY >= max - 32) {
+      current = contents.value[contents.value.length - 1]!.id
     }
     activeSectionId.value = current
   }
@@ -374,6 +415,7 @@ onBeforeUnmount(() => {
   cancelExhibitPrefetch?.()
   detailRequestId += 1
   narrativeObserver?.disconnect()
+  audio.stopNarration()
   window.removeEventListener('scroll', updateReadingProgress)
 })
 </script>
@@ -418,6 +460,7 @@ onBeforeUnmount(() => {
             sizes="(max-width: 760px) calc(100vw - 32px), 720px"
             :alt="detail.title"
             :transition-style="artifactPlateTransitionStyle(detail.slug)"
+            @loupe-feedback="handleLoupeFeedback"
             @error="imageFailed = true"
           />
           <img
@@ -510,6 +553,15 @@ onBeforeUnmount(() => {
               {{ savedInJournal ? (isEnglish ? '★ Saved in Journal' : '★ 已收入手账') : (isEnglish ? '☆ Save to Journal' : '☆ 收入观展手账') }}
             </button>
           </div>
+
+          <NarrationCaptionBar
+            v-if="detailNarrationClipId"
+            :clip-id="detailNarrationClipId"
+            variant="inline"
+            :darkroom="false"
+            :label-zh="`${titleParts.main} · 策展字幕导览`"
+            :label-en="`${titleParts.main} · Curatorial Captions`"
+          />
         </div>
       </header>
 
@@ -533,6 +585,26 @@ onBeforeUnmount(() => {
             </a>
           </nav>
           <p v-else class="detail-aside__note">{{ copy.note }}</p>
+          <figure
+            v-if="detailCoverUrl && !imageFailed && scrollytellingFocal && contents.length > 1"
+            class="detail-scrollytelling"
+            data-testid="detail-scrollytelling-lens"
+            :data-focal-step="activeSectionIndex"
+          >
+            <div class="detail-scrollytelling__frame">
+              <img
+                :src="detailCoverUrl"
+                :alt="detail.title"
+                :style="scrollytellingImageStyle"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+            <figcaption class="detail-scrollytelling__caption">
+              <span class="font-mono">{{ String(activeSectionIndex + 1).padStart(2, '0') }} / {{ String(contents.length).padStart(2, '0') }}</span>
+              <span>{{ isEnglish ? scrollytellingFocal.captionEn : scrollytellingFocal.captionZh }}</span>
+            </figcaption>
+          </figure>
           <p v-if="isConcept" class="detail-source">{{ copy.source }}</p>
         </aside>
 
@@ -890,6 +962,59 @@ onBeforeUnmount(() => {
   color: var(--ink-muted);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-hairline);
+}
+
+.detail-scrollytelling {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+}
+
+.detail-scrollytelling__frame {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--surface-vitrine);
+}
+
+.detail-scrollytelling__frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform 640ms var(--ease-curatorial);
+}
+
+.detail-scrollytelling__caption {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.detail-scrollytelling__caption .font-mono {
+  color: var(--accent-bronze);
+  flex-shrink: 0;
+}
+
+@media (max-width: 1099px) {
+  .detail-scrollytelling {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail-scrollytelling__frame img {
+    transform: none !important;
+    transition: none;
+  }
 }
 
 .detail-content {

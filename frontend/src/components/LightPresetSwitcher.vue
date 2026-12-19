@@ -2,6 +2,19 @@
 import { computed, ref } from 'vue'
 import { useLocale } from '../stores/locale'
 import { useLightPreset, type LightPresetId } from '../stores/lightPreset'
+import { audioSystem } from '../lib/audioSystem'
+
+const props = withDefaults(defineProps<{
+  variant?: 'dock' | 'inline'
+  darkroom?: boolean
+}>(), {
+  variant: 'dock',
+  darkroom: false,
+})
+
+const emit = defineEmits<{
+  (event: 'select', preset: LightPresetId): void
+}>()
 
 const { locale } = useLocale()
 const { preset, presets, setPreset } = useLightPreset()
@@ -11,15 +24,46 @@ const activeMeta = computed(() => presets.find((item) => item.id === preset.valu
 const isZh = computed(() => locale.value === 'zh-CN')
 
 function choose(id: LightPresetId) {
-  setPreset(id)
+  if (preset.value !== id) {
+    setPreset(id)
+    void audioSystem.playInteraction('toggle', { volume: 0.16 })
+  }
+  emit('select', id)
 }
 </script>
 
 <template>
+  <div
+    v-if="variant === 'inline'"
+    class="curatorial-light-switch"
+    :class="{ 'is-darkroom': darkroom }"
+    role="radiogroup"
+    data-testid="curatorial-light-presets"
+    :aria-label="isZh ? '策展打光预设' : 'Curatorial lighting preset'"
+  >
+    <button
+      v-for="item in presets"
+      :key="item.id"
+      type="button"
+      role="radio"
+      class="curatorial-light-switch__btn"
+      :class="{ 'is-active': preset === item.id }"
+      :data-light-option="item.id"
+      :aria-checked="preset === item.id"
+      :title="isZh ? `${item.zhName} · ${item.zhTagline}` : `${item.enName} · ${item.enTagline}`"
+      @click="choose(item.id)"
+    >
+      <span class="curatorial-light-switch__dot" aria-hidden="true"></span>
+      <span>{{ isZh ? item.zhName : item.enName }}</span>
+    </button>
+  </div>
+
   <aside
+    v-else
     class="light-preset-dock"
     :class="{ 'is-collapsed': collapsed }"
-    :aria-label="isZh ? '交互光效方案预览切换' : 'Interactive lighting preset switcher'"
+    data-testid="light-preset-dock"
+    :aria-label="isZh ? '策展打光方案切换' : 'Curatorial lighting preset switcher'"
   >
     <button
       v-if="collapsed"
@@ -28,14 +72,14 @@ function choose(id: LightPresetId) {
       @click="collapsed = false"
     >
       <span class="light-preset-dock__spark" aria-hidden="true"></span>
-      <span>{{ isZh ? `光效方案 · ${activeMeta.zhName}` : `Light · ${activeMeta.enName}` }}</span>
+      <span>{{ isZh ? `策展光效 · ${activeMeta.zhName}` : `Lighting · ${activeMeta.enName}` }}</span>
     </button>
 
     <div v-else class="light-preset-dock__panel">
       <div class="light-preset-dock__head">
         <span class="light-preset-dock__eyebrow">
           <span class="light-preset-dock__spark" aria-hidden="true"></span>
-          {{ isZh ? '光效方案对比（实时切换）' : 'Light Craft Preview' }}
+          {{ isZh ? '策展打光方案' : 'Curatorial Lighting' }}
         </span>
         <button
           type="button"
@@ -47,7 +91,7 @@ function choose(id: LightPresetId) {
         </button>
       </div>
 
-      <div class="light-preset-dock__tabs" role="radiogroup" :aria-label="isZh ? '选择光效版本' : 'Choose lighting variant'">
+      <div class="light-preset-dock__tabs" role="radiogroup" :aria-label="isZh ? '选择打光方案' : 'Choose lighting preset'">
         <button
           v-for="item in presets"
           :key="item.id"
@@ -55,6 +99,7 @@ function choose(id: LightPresetId) {
           role="radio"
           class="light-preset-dock__tab"
           :class="{ 'is-active': preset === item.id }"
+          :data-light-option="item.id"
           :aria-checked="preset === item.id"
           @click="choose(item.id)"
         >
@@ -71,6 +116,81 @@ function choose(id: LightPresetId) {
 </template>
 
 <style scoped>
+@layer views {
+.curatorial-light-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--glass-light-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.curatorial-light-switch.is-darkroom {
+  border-color: var(--glass-dark-border);
+  background: oklch(12% 0.006 238 / 0.78);
+}
+
+.curatorial-light-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-curatorial),
+              background-color var(--duration-fast) var(--ease-curatorial),
+              color var(--duration-fast) var(--ease-curatorial);
+}
+
+.curatorial-light-switch.is-darkroom .curatorial-light-switch__btn {
+  color: var(--ink-on-dark-muted);
+}
+
+.curatorial-light-switch__btn:hover {
+  color: var(--ink-primary);
+}
+
+.curatorial-light-switch.is-darkroom .curatorial-light-switch__btn:hover {
+  color: var(--ink-on-dark);
+}
+
+.curatorial-light-switch__btn.is-active {
+  border-color: var(--accent-bronze);
+  background: color-mix(in oklch, var(--accent-bronze) 16%, var(--surface-elevated));
+  color: var(--ink-primary);
+}
+
+.curatorial-light-switch.is-darkroom .curatorial-light-switch__btn.is-active {
+  border-color: oklch(78% 0.068 76 / 0.78);
+  background: oklch(78% 0.052 76 / 0.24);
+  color: var(--ink-on-dark);
+}
+
+.curatorial-light-switch__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.curatorial-light-switch__btn.is-active .curatorial-light-switch__dot {
+  background: var(--accent-bronze);
+  opacity: 1;
+}
+
 .light-preset-dock {
   position: fixed;
   left: 24px;
@@ -103,7 +223,7 @@ function choose(id: LightPresetId) {
   min-height: 44px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
-  font-size: var(--text-xs, 0.75rem);
+  font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
 }
@@ -119,7 +239,7 @@ function choose(id: LightPresetId) {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: var(--text-xs, 0.75rem);
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--ink-secondary);
@@ -137,7 +257,7 @@ function choose(id: LightPresetId) {
   border: 0;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: var(--text-xs, 0.75rem);
+  font-size: var(--text-xs);
   min-height: 36px;
   padding: 4px 10px;
   border-radius: 6px;
@@ -164,7 +284,7 @@ function choose(id: LightPresetId) {
   border-radius: var(--radius-sm);
   background: color-mix(in oklch, var(--surface-subtle) 78%, transparent);
   color: var(--ink-secondary);
-  font-size: var(--text-xs, 0.75rem);
+  font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
   transition: border-color 180ms var(--ease-curatorial),
@@ -184,20 +304,27 @@ function choose(id: LightPresetId) {
 }
 
 .light-preset-dock__idx {
-  font-size: var(--text-xs, 0.75rem);
+  font-size: var(--text-xs);
   color: var(--accent-bronze);
 }
 
 .light-preset-dock__desc {
   margin: 0;
-  font-size: var(--text-xs, 0.75rem);
+  font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--ink-secondary);
+}
+
+@media (pointer: coarse) {
+  .curatorial-light-switch__btn {
+    min-height: var(--control-min);
+  }
 }
 
 @media (max-width: 760px), (pointer: coarse), (hover: none), (prefers-reduced-motion: reduce) {
   .light-preset-dock {
     display: none;
   }
+}
 }
 </style>

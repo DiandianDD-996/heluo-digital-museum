@@ -35,6 +35,10 @@ const props = withDefaults(defineProps<{
   defaultTrack: 'home',
 })
 
+const emit = defineEmits<{
+  (event: 'ceremony-triggered', source: 'ruler'): void
+}>()
+
 const audio = useAudio()
 const { locale, t } = useLocale()
 const { isDark } = useTheme()
@@ -113,6 +117,10 @@ const buttonAriaLabel = computed(() => {
 function toggleAudioFromRuler() {
   if (!audio.enabled.value) {
     audio.enable()
+    triggerRipple(0.5, 1)
+    void audio.triggerOpeningCeremony?.('ruler').then((fired) => {
+      if (fired) emit('ceremony-triggered', 'ruler')
+    })
     return
   }
   if (audio.isPaused.value) {

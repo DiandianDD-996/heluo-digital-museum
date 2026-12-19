@@ -189,6 +189,7 @@ function containTab(event: KeyboardEvent) {
       :srcset="srcset"
       :sizes="sizes"
       :alt="alt"
+      fetchpriority="high"
       decoding="async"
       @error="emit('error')"
     />

@@ -16,6 +16,7 @@ const {
   isAudible,
   isSfxOn,
   isMusicOn,
+  isRoomToneOn,
   isPaused,
   currentTrack,
   manualTrack,
@@ -25,9 +26,11 @@ const {
   enable,
   setSfxEnabled,
   setMusicEnabled,
+  setRoomToneEnabled,
   setVolumeTier,
   setManualTrack,
   resumePlayback,
+  triggerOpeningCeremony,
 } = useAudio()
 const { locale, t } = useLocale()
 
@@ -69,6 +72,7 @@ function togglePanel() {
   }
   if (!enabled.value) {
     enable()
+    void triggerOpeningCeremony?.('control')
   } else if (isPaused?.value) {
     resumePlayback?.()
   }
@@ -278,6 +282,14 @@ onBeforeUnmount(() => {
           :model-value="isMusicOn"
           :label="copy.music"
           @update:model-value="setMusicEnabled"
+        />
+
+        <GlassCheckbox
+          id="audio-room-tone-checkbox"
+          class="audio-panel__check"
+          :model-value="isRoomToneOn ?? true"
+          :label="copy.roomTone"
+          @update:model-value="setRoomToneEnabled?.($event)"
         />
 
         <details class="audio-panel__notes">

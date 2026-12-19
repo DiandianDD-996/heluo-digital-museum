@@ -158,8 +158,8 @@ export class AcousticSpaceBus {
     if (hasFilter) {
       const filter = context.createBiquadFilter()
       filter.type = 'lowpass'
-      filter.frequency.value = this.spatialFrequency
-      filter.Q.value = 0.707
+      if (filter.frequency) filter.frequency.value = this.spatialFrequency
+      if (filter.Q) filter.Q.value = 0.707
       input.connect(filter)
       dryTail = filter
       this.spatialFilter = filter

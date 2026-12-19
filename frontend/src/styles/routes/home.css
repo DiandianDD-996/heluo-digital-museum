@@ -60,16 +60,53 @@
 }
 
 .home-cover__armillary {
+  --armillary-breath: 0;
   position: absolute;
   right: clamp(3%, 7vw, 10%);
   top: 47%;
   width: clamp(340px, 39vw, 560px);
   height: clamp(340px, 39vw, 560px);
-  transform: translateY(-50%);
+  transform: translateY(-50%) scale(calc(1 + 0.012 * var(--armillary-breath)));
   z-index: 0;
   pointer-events: none;
   color: var(--accent-bronze);
-  opacity: 0.14;
+  opacity: calc(0.14 + 0.06 * var(--armillary-breath));
+  transition: opacity 260ms var(--ease-curatorial);
+}
+
+.home-cover__tyndall {
+  position: absolute;
+  inset: -8% 10% 0 24%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      116deg,
+      transparent 16%,
+      color-mix(in oklch, var(--accent-bronze) 12%, white 18%) 42%,
+      color-mix(in oklch, var(--accent-bronze) 6%, transparent) 58%,
+      transparent 78%
+    );
+  opacity: 0.42;
+  transform-origin: top center;
+  animation: home-tyndall-drift 18s ease-in-out infinite alternate;
+}
+
+.home-cover__armillary.is-ceremony-bloom {
+  opacity: 0.34;
+  transform: translateY(-50%) scale(1.035);
+  transition: opacity 520ms var(--ease-curatorial), transform 960ms var(--ease-curatorial);
+}
+
+@keyframes home-tyndall-drift {
+  from {
+    opacity: 0.32;
+    transform: translate3d(-1.2%, 0, 0) skewX(-2deg);
+  }
+  to {
+    opacity: 0.52;
+    transform: translate3d(1.6%, 0, 0) skewX(1.5deg);
+  }
 }
 
 .home-cover__armillary-outer {
@@ -94,8 +131,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .home-cover__armillary-outer,
-  .home-cover__armillary-inner {
+  .home-cover__armillary-inner,
+  .home-cover__tyndall {
     animation: none;
+  }
+
+  .home-cover__tyndall {
+    display: none;
   }
 }
 .home-cover :deep(.pointer-dot-field) {

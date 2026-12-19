@@ -114,6 +114,50 @@
   outline-offset: 1px;
 }
 
+.exhibit-light-presets {
+  position: absolute;
+  top: clamp(4.5rem, 9vh, 6rem);
+  right: clamp(1rem, 3vw, 2rem);
+  z-index: 16;
+}
+
+.viewer-poster-loop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse 52% 72% at 50% 48%, oklch(0% 0 0) 44%, oklch(0% 0 0 / 0.7) 66%, transparent 92%);
+  -webkit-mask-image: radial-gradient(ellipse 52% 72% at 50% 48%, oklch(0% 0 0) 44%, oklch(0% 0 0 / 0.7) 66%, transparent 92%);
+  transition: opacity 640ms var(--ease-curatorial);
+}
+
+.viewer-poster-loop.is-playing {
+  opacity: 0.72;
+}
+
+.three-fallback--activation > img {
+  transition: opacity 480ms var(--ease-curatorial);
+}
+
+.three-fallback--activation > img.is-replaced-by-loop {
+  opacity: 0;
+}
+
+.mobile-light-presets {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.mobile-light-presets__label {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
 /* ── Module 1: Frameless Top Floating Bar ── */
 .darkroom-topbar {
   position: absolute;
@@ -335,6 +379,10 @@
 
 .exhibit-scene--raking .exhibit-dock {
   bottom: 16px;
+}
+
+.exhibit-scene--raking :deep(.narration-bar--floating) {
+  bottom: 136px;
 }
 
 .exhibit-scene__ruler {
@@ -1129,6 +1177,7 @@
   .darkroom-exhibit-switch,
   .darkroom-drawer-toggle,
   .darkroom-invite,
+  .exhibit-light-presets,
   .exhibit-panel-desktop,
   .exhibit-dock .dock-divider,
   .exhibit-scene:not(.is-tools-open) :is(.darkroom-spatial-toggle, .view-switcher, .exhibit-scene__ruler),
