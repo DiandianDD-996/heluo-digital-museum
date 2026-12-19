@@ -672,4 +672,78 @@ describe('iOS interruption recovery, smart focus ducking, acoustic filters and a
     audioSystem.releaseMusicAnalyser()
     expect(audioSystem.getAnalyserConsumerCount()).toBe(0)
   })
+
+  it('arbitrates 4-level ducking priority (narration > narrativeChime > focusDuck > baseline) and supports voiceBus & light presets', async () => {
+    vi.useFakeTimers()
+    try {
+      const createdFilters: Array<{ type: string, frequency: StubAudioParam, gain: StubAudioParam, Q: { value: number }, connections: unknown[], connect: (t: unknown) => unknown }> = []
+      const baseCtx = createStubContext()
+      const richCtx = {
+        ...baseCtx,
+        createBiquadFilter() {
+          const f = {
+            type: 'highshelf',
+            frequency: createStubParam(7500),
+            gain: createStubParam(0),
+            Q: { value: 1 },
+            connections: [] as unknown[],
+            connect(target: unknown) { f.connections.push(target); return target },
+          }
+          createdFilters.push(f)
+          return f
+        },
+      }
+      const { audioSystem } = await loadSystem({ context: richCtx })
+      audioSystem.enable()
+      const { master, duck } = busGains(richCtx)
+
+      const voiceBus = audioSystem.ensureVoiceBus()
+      expect(voiceBus).not.toBeNull()
+      expect(voiceBus).not.toBe(busGains(richCtx).music)
+      expect((voiceBus as unknown as StubGain).connections).toContain(master)
+
+      // Focus duck (0.72) -> narration active (0.24 wins) -> chime (0.42 ignored because 0.24 < 0.42)
+      audioSystem.setFocusDuck('luosheng', true, 0.72)
+      richCtx.advance(0.4)
+      expect(richCtx.valueAt(duck.gain)).toBeCloseTo(0.72, 2)
+
+      audioSystem.setNarrationDuck(true)
+      richCtx.advance(0.3)
+      expect(richCtx.valueAt(duck.gain)).toBeCloseTo(0.24, 2)
+
+      await audioSystem.playNarrative('discovery')
+      const chimeSource = richCtx.createdSources.at(-1)
+      expect(chimeSource).toBeDefined()
+      richCtx.advance(0.25)
+      expect(richCtx.valueAt(duck.gain)).toBeCloseTo(0.24, 2)
+
+      // Chime timer ends while narration is still active -> stays at 0.24
+      vi.advanceTimersByTime(950)
+      richCtx.advance(1.6)
+      expect(richCtx.valueAt(duck.gain)).toBeCloseTo(0.24, 2)
+
+      // Narration ends -> returns to focusDuck (0.72), NOT 1.0
+      audioSystem.setNarrationDuck(false)
+      richCtx.advance(1.7)
+      expect(richCtx.valueAt(duck.gain)).toBeCloseTo(0.72, 2)
+
+      audioSystem.setFocusDuck('luosheng', false)
+      richCtx.advance(1.7)
+      expect(richCtx.valueAt(duck.gain)).toBeCloseTo(1, 2)
+
+      // Light preset acoustic shelving
+      audioSystem.setLightPresetAcoustic('raking')
+      expect(createdFilters[0]!.gain.linearRampToValueAtTime).toHaveBeenCalledWith(-1.6, expect.any(Number))
+      audioSystem.setLightPresetAcoustic('daylight')
+      expect(createdFilters[0]!.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0.8, expect.any(Number))
+
+      // Room tone preference persistence
+      expect(audioSystem.isRoomToneToggleOn()).toBe(true)
+      audioSystem.setRoomToneEnabled(false)
+      expect(localStorage.getItem('museum-audio-room-tone')).toBe('false')
+      expect(audioSystem.isRoomToneToggleOn()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
