@@ -87,6 +87,15 @@ function applyAmbience(scene: RouteSoundscape['ambience']): void {
   else if (audioSystem.getAmbienceScene() !== scene) void audioSystem.switchAmbience(scene)
 }
 
+function applySpace(soundscape: RouteSoundscape): void {
+  if (typeof audioSystem.setReverbRoom === 'function') {
+    audioSystem.setReverbRoom(soundscape.reverbRoom)
+  }
+  if (typeof audioSystem.switchRoomTone === 'function') {
+    void audioSystem.switchRoomTone(soundscape.roomTone)
+  }
+}
+
 function reconcile(): void {
   if (!gestureSeen || isHidden() || !audioSystem.isEnabled()) return
   const selected = soundscapeFor(routeName, routeSlug)
@@ -97,6 +106,7 @@ function reconcile(): void {
   isPausedByVisibility = false
   applyMusic(applied.music)
   applyAmbience(applied.ambience)
+  applySpace(applied)
   emitState()
 }
 
@@ -124,6 +134,8 @@ function onVisibilityChange(): void {
     const wasRunning = music.isRunning() || (applied.music !== 'quiet' && gestureSeen && audioSystem.isMusicEnabled())
     music.pause()
     audioSystem.stopAmbience()
+    if (typeof audioSystem.pauseRoomTone === 'function') audioSystem.pauseRoomTone()
+    if (typeof audioSystem.pauseNarration === 'function') audioSystem.pauseNarration()
     gestureSeen = false
     if (wasRunning) isPausedByVisibility = true
   }
@@ -166,6 +178,7 @@ export const musicDirector = {
     if (!audioSystem.isEnabled()) {
       music.stop()
       audioSystem.stopAmbience()
+      if (typeof audioSystem.switchRoomTone === 'function') void audioSystem.switchRoomTone(null)
       isPausedByVisibility = false
       emitState()
       return

@@ -345,6 +345,21 @@ function selectViewMode(mode: ViewFilter) {
   void load()
 }
 
+const ARTIFACT_ZH_BY_SLUG: Record<string, string> = {
+  'heluo-bronze-ding': '河洛青铜鼎',
+  'painted-pottery-jar': '彩陶水纹罐',
+  'painted-pottery-water-jar': '彩陶水纹罐',
+  'water-bird-bronze': '水鸟青铜雕塑',
+  'river-map-jade-bi': '河图玉璧',
+  'river-map-pattern-stone': '河洛图纹石板',
+  'heluo-bronze-jue': '河洛纹青铜爵',
+}
+
+function inspirationArtifactLabel(slug?: string | null) {
+  if (!slug) return ''
+  return artifacts.value.find(item => item.slug === slug)?.title || ARTIFACT_ZH_BY_SLUG[slug] || slug
+}
+
 function applySearch() {
   page.value = 1
   void load()
@@ -417,7 +432,7 @@ onBeforeUnmount(() => {
               v-model.trim="keyword"
               type="search"
               data-testid="products-search-input"
-              placeholder="名称、SKU、Slug 或摘要"
+              placeholder="检索名称或 SKU"
               @keyup.enter="applySearch"
             />
           </label>
@@ -449,7 +464,7 @@ onBeforeUnmount(() => {
           <span>操作</span>
         </div>
 
-        <article v-for="item in items" :key="item.id" data-glass="compact">
+        <article v-for="item in items" :key="item.id">
           <div class="admin-record-status">
             <StatusBadge :status="item.deleted ? 'DISABLED' : item.status" />
           </div>
@@ -477,7 +492,7 @@ onBeforeUnmount(() => {
             <span class="admin-bilingual-badge" :class="hasBilingual(item) ? 'is-ready' : 'is-missing'">
               {{ hasBilingual(item) ? 'EN 已译' : '缺译文' }}
             </span>
-            <small v-if="item.inspirationArtifactSlug">灵感：{{ item.inspirationArtifactSlug }}</small>
+            <small v-if="item.inspirationArtifactSlug">灵感：{{ inspirationArtifactLabel(item.inspirationArtifactSlug) }}</small>
           </div>
 
           <div class="admin-actions-wrap">
@@ -489,7 +504,7 @@ onBeforeUnmount(() => {
                 :data-testid="`product-restock-trigger-${item.id}`"
                 @click="beginRestock(item)"
               >
-                {{ restockingId === item.id ? '收起补货' : '快捷补货' }}
+                {{ restockingId === item.id ? '收起' : '补货' }}
               </button>
               <AdminActionButton v-if="!item.deleted" action="edit" :data-testid="`product-edit-${item.id}`" @click="openEdit(item)">
                 编辑

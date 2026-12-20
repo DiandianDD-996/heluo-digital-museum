@@ -77,8 +77,34 @@ describe('route soundscapes', () => {
     expect(soundscapeFor('artifact-detail', 'painted-pottery-water-jar').music).toBe('jade')
     expect(soundscapeFor('artifact-detail', 'river-map-pattern-stone').music).toBe('jade')
     expect(soundscapeFor('exhibit-detail', 'heluo-bronze-ding-3d').music).toBe('exhibit')
-    expect(soundscapeFor('exhibit-detail', 'unknown-bronze')).toEqual({ ambience: null, music: 'story' })
+    expect(soundscapeFor('exhibit-detail', 'unknown-bronze')).toEqual({
+      ambience: null,
+      music: 'story',
+      reverbRoom: 'bronze-darkroom',
+      roomTone: 'darkroom-air',
+    })
     expect(soundscapeFor('artifact-detail', 'unknown-material').music).toBe('story')
+  })
+
+  it('maps every route to its contracted reverbRoom and roomTone', () => {
+    for (const route of ['home', 'explore', 'shop', 'appointment']) {
+      expect(soundscapeFor(route).reverbRoom).toBe('corridor')
+      expect(soundscapeFor(route).roomTone).toBe('hall-air')
+    }
+    for (const route of ['exhibits', 'exhibit-detail']) {
+      expect(soundscapeFor(route).reverbRoom).toBe('bronze-darkroom')
+      expect(soundscapeFor(route).roomTone).toBe('darkroom-air')
+    }
+    expect(soundscapeFor('exhibit-detail', 'heluo-bronze-ding-3d').reverbRoom).toBe('bronze-darkroom')
+    expect(soundscapeFor('exhibit-detail', 'river-map-stone-raking').reverbRoom).toBe('bronze-darkroom')
+    for (const route of ['artifact-detail', 'article-detail', 'profile']) {
+      expect(soundscapeFor(route).reverbRoom).toBe('catalog-nearfield')
+      expect(soundscapeFor(route).roomTone).toBe('reading-air')
+    }
+    for (const route of ['login', 'reset-password', 'admin', 'admin-operations', 'not-found']) {
+      expect(soundscapeFor(route).reverbRoom).toBe('catalog-nearfield')
+      expect(soundscapeFor(route).roomTone).toBeNull()
+    }
   })
 
   it('keeps the four approved scene levels through the existing music bus', () => {
@@ -86,7 +112,7 @@ describe('route soundscapes', () => {
       expect(MUSIC_RECORDINGS[scene]!.gain * 0.62).toBeCloseTo(1)
     }
     expect(MUSIC_RECORDINGS.jade!.track).toBe('jade')
-    expect(MUSIC_RECORDINGS.jade!.src).toBe('/media/audio/music-r4/jade-r4.m4a')
+    expect(MUSIC_RECORDINGS.jade!.src).toBe('/media/audio/music-r5/jade-r5.m4a')
     expect(MUSIC_RECORDINGS.collection!.track).toBe('home')
     expect(MUSIC_RECORDINGS.collection!.gain).toBeLessThan(MUSIC_RECORDINGS.home!.gain)
     expect(MUSIC_RECORDINGS.booking!.track).toBe('reading')

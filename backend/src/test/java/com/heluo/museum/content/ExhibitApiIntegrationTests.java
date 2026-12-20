@@ -64,8 +64,10 @@ class ExhibitApiIntegrationTests {
         mvc.perform(get("/api/v1/exhibits/heluo-bronze-ding-3d"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.artifact.slug", is("heluo-bronze-ding")))
-                .andExpect(jsonPath("$.data.mobileModelUrl", is("/media/models/heluo-bronze-ding-v5.5-mobile.glb")))
-                .andExpect(jsonPath("$.data.mobileModelSizeBytes", is(837720)));
+                .andExpect(jsonPath("$.data.modelUrl", is("/media/models/heluo-bronze-ding-v6.0.glb")))
+                .andExpect(jsonPath("$.data.modelSizeBytes", is(4128416)))
+                .andExpect(jsonPath("$.data.mobileModelUrl", is("/media/models/heluo-bronze-ding-v6.0-mobile.glb")))
+                .andExpect(jsonPath("$.data.mobileModelSizeBytes", is(1407184)));
     }
 
     @ParameterizedTest

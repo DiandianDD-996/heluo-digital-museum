@@ -458,13 +458,13 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-rows: 1fr 1fr;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border: 1.4px solid var(--accent-seal);
   background: color-mix(in oklch, var(--accent-seal) 8%, transparent);
   color: var(--accent-seal);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1;
   transform: rotate(-3deg);
@@ -541,7 +541,7 @@ onBeforeUnmount(() => {
 }
 
 .folio-index__tab sup {
-  font-size: 11px;
+  font-size: var(--text-xs);
   opacity: 0.72;
 }
 

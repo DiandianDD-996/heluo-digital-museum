@@ -393,7 +393,7 @@ const emit = defineEmits<{
 .luosheng-status__pulse {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--guide-metal);
   animation: luosheng-pulse 1.2s ease-in-out infinite;
 }

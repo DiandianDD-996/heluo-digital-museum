@@ -1,0 +1,35 @@
+{
+  "masterSha256": "df0828a8d0d1031510bb4ec480afcd28d3d3d7d88cf1b7dd281537c37e3e4be8",
+  "engine": "BLENDER_EEVEE",
+  "plateSize": [
+    960,
+    720
+  ],
+  "thumbSize": [
+    240,
+    180
+  ],
+  "fovDeg": 37.0,
+  "pngs": {
+    "front": {
+      "path": "assets/models/bronze-ding/preview/heluo-bronze-ding-v5.6-plate-front.png",
+      "bytes": 649412,
+      "sha256": "8fbbfd1591e87eeb17047675e12830d7b5fc61d0c22b658d4eaa38fe23ed2769"
+    },
+    "side": {
+      "path": "assets/models/bronze-ding/preview/heluo-bronze-ding-v5.6-plate-side.png",
+      "bytes": 635713,
+      "sha256": "47b5304cfc0d561104fca086fc0089cba1e53d95926e8b341e7632ed3010b27d"
+    },
+    "back": {
+      "path": "assets/models/bronze-ding/preview/heluo-bronze-ding-v5.6-plate-back.png",
+      "bytes": 636747,
+      "sha256": "4aa2f77dee3c085215266d478120b4b0af61934f3f51158c38f852baded7e7a5"
+    },
+    "top": {
+      "path": "assets/models/bronze-ding/preview/heluo-bronze-ding-v5.6-plate-top.png",
+      "bytes": 758213,
+      "sha256": "2d50c2098740f878120a9302a69eccfe7c66d85bd2c3e3ac9c4f4a4a45dfedb9"
+    }
+  }
+}

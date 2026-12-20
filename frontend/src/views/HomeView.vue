@@ -29,6 +29,11 @@ const syncPointerField = () => { showPointerField.value = hoverPointer?.matches 
 const root = ref<HTMLElement | null>(null)
 const heluoPattern = ref<InstanceType<HeluoPatternComponent> | null>(null)
 const patternComponent = shallowRef<HeluoPatternComponent | null>(null)
+const armillaryBreath = ref(0)
+const ceremonyBloom = ref(false)
+const showTyndallBeam = ref(false)
+let energyUnsubscribe: (() => void) | null = null
+let ceremonyTimer: ReturnType<typeof setTimeout> | undefined
 let gsapContext: { revert: () => void } | undefined
 let unmounted = false
 
@@ -128,6 +133,34 @@ function handleHeroImageError() {
 }
 
 
+function handleHeroImageLoad() {
+  if (showTyndallBeam.value || unmounted) return
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  if (window.innerWidth < 1024) return
+  if (document.documentElement.dataset.performanceTier !== 'full') return
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  showTyndallBeam.value = true
+}
+
+function handleOpeningCeremony() {
+  if (unmounted || ceremonyBloom.value) return
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  ceremonyBloom.value = true
+  if (ceremonyTimer) clearTimeout(ceremonyTimer)
+  ceremonyTimer = setTimeout(() => {
+    ceremonyBloom.value = false
+  }, 1150)
+  if (!patternComponent.value && document.documentElement.dataset.performanceTier === 'full') {
+    void import('../components/HeluoPattern.vue').then(({ default: Pattern }) => {
+      if (unmounted) return
+      patternComponent.value = Pattern
+      setTimeout(() => {
+        if (!unmounted) patternComponent.value = null
+      }, 1100)
+    }).catch(() => {})
+  }
+}
+
 function shouldLoadHomeGsap() {
   if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
   return document.documentElement.dataset.performanceTier === 'full'
@@ -142,90 +175,167 @@ async function revealHome() {
   if (!entrance) return
   if (unmounted || root.value !== scope || !shouldLoadHomeGsap()) return
 
-  if (!claimHomeEntrance()) return
+  const scrollTriggerModule = await import('gsap/ScrollTrigger').catch(() => undefined)
+  if (unmounted || root.value !== scope || !shouldLoadHomeGsap()) return
 
   const [{ gsap }, { default: Pattern }] = entrance
-  patternComponent.value = Pattern
-  await nextTick()
-  if (unmounted || root.value !== scope) return
+  const ScrollTrigger = scrollTriggerModule?.ScrollTrigger
+  if (ScrollTrigger) gsap.registerPlugin(ScrollTrigger)
+
+  const playHeroIntro = claimHomeEntrance()
+  if (playHeroIntro) {
+    patternComponent.value = Pattern
+    await nextTick()
+    if (unmounted || root.value !== scope) return
+  }
 
   gsapContext?.revert()
-  gsapContext = gsap.context(() => {
-    const timeline = gsap.timeline({ defaults: { ease: 'power3.out' } })
-    const patternSvg = heluoPattern.value?.svg
+  const mm = gsap.matchMedia()
+  mm.add('(prefers-reduced-motion: no-preference)', () => {
+    if (playHeroIntro) {
+      const timeline = gsap.timeline({ defaults: { ease: 'power3.out' } })
+      const patternSvg = heluoPattern.value?.svg
 
-    if (patternSvg) {
-      const patternElements = patternSvg.querySelectorAll('.pattern-element')
-      patternElements.forEach((el) => {
-        const pathLength = el.getAttribute('pathLength') || '400'
-        gsap.set(el, { strokeDasharray: pathLength, strokeDashoffset: pathLength })
-      })
+      if (patternSvg) {
+        const patternElements = patternSvg.querySelectorAll('.pattern-element')
+        patternElements.forEach((el) => {
+          const pathLength = el.getAttribute('pathLength') || '400'
+          gsap.set(el, { strokeDasharray: pathLength, strokeDashoffset: pathLength })
+        })
 
-      const corners = patternSvg.querySelectorAll('.heluo-pattern .pattern-corner')
-      const cornerRates = [0.84, 0.94, 1.06, 1.19]
-
-      timeline.to('.heluo-pattern .pattern-center', {
-        strokeDashoffset: 0,
-        duration: 0.42,
-        ease: 'power2.inOut',
-        onStart: () => void audioSystem.playInteraction('click', { rate: 0.72, volume: 0.42, pan: 0 }),
-      }, 0)
-
-      corners.forEach((corner, i) => {
-        timeline.to(corner, {
-          strokeDashoffset: 0,
-          duration: 0.26,
-          ease: 'power2.inOut',
-          onStart: () => void audioSystem.playInteraction('click', {
-            rate: cornerRates[i],
-            volume: 0.3,
-            pan: [-0.5, 0.5, -0.3, 0.3][i],
-          }),
-        }, 0.16 + i * 0.09)
-      })
+        const centerRing = patternSvg.querySelector('.pattern-center')
+        const glow = patternSvg.querySelector('.pattern-glow')
+        if (centerRing) {
+          timeline.to(centerRing, {
+            strokeDashoffset: 0,
+            duration: 0.28,
+            ease: 'power2.inOut',
+          }, 0)
+        }
+        if (glow) {
+          timeline
+            .to(glow, {
+              opacity: 0.16,
+              scale: 1.3,
+              duration: 0.22,
+              transformOrigin: 'center',
+              ease: 'power2.out',
+            }, 0.12)
+            .to(glow, { opacity: 0, duration: 0.2, ease: 'power1.in' }, 0.28)
+        }
+      }
 
       timeline
-        .to('.heluo-pattern .pattern-line', { strokeDashoffset: 0, duration: 0.25, stagger: 0.06, ease: 'power1.inOut' }, 0.4)
-        .to('.heluo-pattern .pattern-diagonal', { strokeDashoffset: 0, duration: 0.2, stagger: 0.05, ease: 'power1.inOut' }, 0.55)
-        .to('.heluo-pattern .pattern-taiji', { strokeDashoffset: 0, duration: 0.3, ease: 'power2.inOut' }, 0.65)
-        .to('.heluo-pattern .pattern-glow', {
-          opacity: 0.25,
-          scale: 1.4,
-          duration: 0.5,
-          transformOrigin: 'center',
-          ease: 'power2.out',
-          onStart: () => void audioSystem.playInteraction('success', { volume: 0.32 }),
-        }, 0.78)
-        .to('.heluo-pattern .pattern-glow', { opacity: 0, duration: 0.5, ease: 'power1.in' }, 1.05)
+        .to('.heluo-pattern', {
+          scale: 1.32,
+          opacity: 0,
+          duration: 0.24,
+          ease: 'power2.in',
+          onComplete: () => { patternComponent.value = null },
+        }, 0.24)
+        .from('.corridor-home__hero-media', { scale: 1.02, duration: 0.65, ease: 'power2.out', clearProps: 'transform' }, 0)
+        .from('[data-motion="intro-eyebrow"]', {
+          autoAlpha: 0,
+          y: 10,
+          duration: 0.28,
+          clearProps: 'opacity,visibility,transform',
+        }, 0)
+        .from('[data-motion="intro-title"]', { autoAlpha: 0, duration: 0.14, clearProps: 'opacity,visibility' }, 0.02)
+        .from('[data-motion="intro-title-line"]', {
+          yPercent: 104,
+          duration: 0.42,
+          stagger: 0.06,
+          clearProps: 'transform',
+          ease: 'power3.out',
+        }, 0.04)
+        .from('[data-motion="intro-copy"]', { autoAlpha: 0, y: 8, duration: 0.28, clearProps: 'opacity,visibility,transform' }, 0.12)
+      timeline.timeScale(1.6)
     }
 
-    timeline
-      .to('.heluo-pattern', {
-        scale: 1.5,
-        opacity: 0,
-        duration: 0.6,
-        ease: 'power2.in',
-        onStart: () => void audioSystem.playTransition('reveal', { volume: 0.3 }),
-        onComplete: () => { patternComponent.value = null },
-      }, 0.8)
-      .from('.corridor-home__hero-media', { scale: 1.02, duration: 0.65, ease: 'power2.out' }, 0)
-      .from('[data-motion="intro-eyebrow"]', {
-        autoAlpha: 0,
-        y: 10,
-        duration: 0.28,
-        onStart: () => void audioSystem.playInteraction('awaken-jade', { volume: 0.24 }),
-      }, 0)
-      .from('[data-motion="intro-title"]', { autoAlpha: 0, duration: 0.14 }, 0.02)
-      .from('[data-motion="intro-title-line"]', {
-        yPercent: 104,
-        duration: 0.42,
-        stagger: 0.06,
-        clearProps: 'transform',
-        ease: 'power3.out',
-      }, 0.04)
-      .from('[data-motion="intro-copy"]', { autoAlpha: 0, y: 8, duration: 0.28 }, 0.12)
-    timeline.timeScale(1.45)
+    if (ScrollTrigger) {
+      // 1. Scroll-driven scrub parallax across the opening hero chamber
+      const heroPicture = scope.querySelector<HTMLElement>('.home-cover__picture')
+      const heroArmillary = scope.querySelector<HTMLElement>('.home-cover__armillary')
+      const heroCopy = scope.querySelector<HTMLElement>('.home-cover__copy')
+
+      if (heroPicture) {
+        gsap.to(heroPicture, {
+          yPercent: 10,
+          scale: 1.06,
+          ease: 'none',
+          scrollTrigger: { trigger: '.home-cover', start: 'top top', end: 'bottom top', scrub: 0.5 },
+        })
+      }
+      if (heroArmillary) {
+        gsap.to(heroArmillary, {
+          yPercent: -12,
+          rotation: 16,
+          ease: 'none',
+          scrollTrigger: { trigger: '.home-cover', start: 'top top', end: 'bottom top', scrub: 0.5 },
+        })
+      }
+      if (heroCopy) {
+        gsap.to(heroCopy, {
+          y: -28,
+          ease: 'none',
+          scrollTrigger: { trigger: '.home-cover', start: 'top top', end: 'bottom 28%', scrub: 0.4 },
+        })
+      }
+
+      // 2. Chapter I: Close-up vessel stage de-magnification + copy cadence (once)
+      const closeupStage = scope.querySelector<HTMLElement>('.home-closeup__stage')
+      const closeupCopy = scope.querySelectorAll<HTMLElement>('.home-closeup__copy > *')
+      if (closeupStage || closeupCopy.length) {
+        ScrollTrigger.create({
+          trigger: '.home-closeup',
+          start: 'top 84%',
+          once: true,
+          onEnter: () => {
+            if (closeupStage) {
+              gsap.fromTo(closeupStage, { scale: 1.05, opacity: 0.18 }, { scale: 1, opacity: 1, duration: 0.85, ease: 'power3.out', clearProps: 'transform,opacity' })
+            }
+            if (closeupCopy.length) {
+              gsap.fromTo(closeupCopy, { y: 18, opacity: 0.12 }, { y: 0, opacity: 1, duration: 0.62, stagger: 0.06, ease: 'power3.out', clearProps: 'transform,opacity' })
+            }
+          },
+        })
+      }
+
+      // 3. Chapter II: Three-column theme cards staggered settle (once, 60ms stagger)
+      const themeCards = scope.querySelectorAll<HTMLElement>('.home-theme')
+      if (themeCards.length) {
+        ScrollTrigger.create({
+          trigger: '.home-themes__grid',
+          start: 'top 86%',
+          once: true,
+          onEnter: () => {
+            gsap.fromTo(themeCards, { y: 24, opacity: 0.12 }, { y: 0, opacity: 1, duration: 0.62, stagger: 0.06, ease: 'power3.out', clearProps: 'transform,opacity' })
+          },
+        })
+      }
+
+      // 4. Chapter III: Visit invitation rule stroke followed by copy/CTA settle (once)
+      const visitRule = scope.querySelector<HTMLElement>('.home-visit__rule')
+      const visitItems = scope.querySelectorAll<HTMLElement>('.home-visit__copy > *, .home-visit__cta')
+      if (visitRule || visitItems.length) {
+        ScrollTrigger.create({
+          trigger: '.home-visit',
+          start: 'top 90%',
+          once: true,
+          onEnter: () => {
+            if (visitRule) {
+              gsap.fromTo(visitRule, { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: 'power3.out', clearProps: 'transform' })
+            }
+            if (visitItems.length) {
+              gsap.fromTo(visitItems, { y: 16, opacity: 0.12 }, { y: 0, opacity: 1, duration: 0.52, delay: 0.1, stagger: 0.06, ease: 'power3.out', clearProps: 'transform,opacity' })
+            }
+          },
+        })
+      }
+      ScrollTrigger.refresh()
+    }
   }, scope)
+  gsapContext = mm
 }
 
 
@@ -247,12 +357,21 @@ onMounted(async () => {
     }
   }
   await nextTick()
+  if (document.documentElement.dataset.performanceTier !== 'constrained'
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    energyUnsubscribe = audioSystem.subscribeLowBandEnergy((sample) => {
+      armillaryBreath.value = sample.active ? sample.lowBand : 0
+    })
+  }
   void revealHome()
 })
 
 onBeforeUnmount(() => {
   rulerObserver?.disconnect()
   hoverPointer?.removeEventListener?.('change', syncPointerField)
+  energyUnsubscribe?.()
+  energyUnsubscribe = null
+  if (ceremonyTimer) clearTimeout(ceremonyTimer)
   unmounted = true
   gsapContext?.revert()
 })
@@ -274,11 +393,25 @@ onBeforeUnmount(() => {
           alt=""
           fetchpriority="high"
           decoding="async"
+          @load="handleHeroImageLoad"
           @error="handleHeroImageError"
         />
       </picture>
       <div class="home-cover__veil" data-motion="hero-veil" aria-hidden="true"></div>
-      <svg class="home-cover__armillary" viewBox="0 0 640 640" fill="none" aria-hidden="true">
+      <div
+        v-if="showTyndallBeam"
+        class="home-cover__tyndall"
+        data-testid="home-tyndall-beam"
+        aria-hidden="true"
+      ></div>
+      <svg
+        class="home-cover__armillary"
+        :class="{ 'is-ceremony-bloom': ceremonyBloom }"
+        :style="{ '--armillary-breath': armillaryBreath.toFixed(4) }"
+        viewBox="0 0 640 640"
+        fill="none"
+        aria-hidden="true"
+      >
         <g class="home-cover__armillary-outer" stroke="currentColor" stroke-width="0.65">
           <circle cx="320" cy="320" r="292" stroke-dasharray="5 9" />
           <circle cx="320" cy="320" r="244" />
@@ -347,7 +480,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div ref="rulerSlot" class="home-cover__ruler">
-        <AcousticRuler v-if="showRuler" variant="hero" default-track="home" />
+        <AcousticRuler
+          v-if="showRuler"
+          variant="hero"
+          default-track="home"
+          @ceremony-triggered="handleOpeningCeremony"
+        />
       </div>
     </section>
 
@@ -364,7 +502,8 @@ html[data-theme="dark"] .museum-home .home-cover__armillary {
 
 html[data-theme="dark"] .museum-home .home-cover__veil {
   background:
-    radial-gradient(ellipse 56% 72% at 18% 46%, oklch(11.6% 0.006 238 / 0.80) 0%, oklch(11.6% 0.006 238 / 0.36) 56%, transparent 84%),
+    linear-gradient(180deg, oklch(10.0% 0.006 238 / 0.56) 0%, transparent 18%),
+    radial-gradient(ellipse 56% 72% at 18% 46%, oklch(10.8% 0.006 238 / 0.80) 0%, oklch(10.8% 0.006 238 / 0.36) 56%, transparent 84%),
     linear-gradient(180deg, transparent 72%, var(--surface-canvas) 100%);
 }
 
@@ -372,10 +511,10 @@ html[data-theme="dark"] .museum-home .home-cover__veil {
   html[data-theme="dark"] .museum-home .home-cover__veil {
     background: linear-gradient(
       180deg,
-      oklch(12.2% 0.006 238 / 0.45) 0%,
+      oklch(10.8% 0.006 238 / 0.54) 0%,
       transparent 16%,
       transparent 68%,
-      oklch(12.2% 0.006 238 / 0.85) 84%,
+      oklch(14.5% 0.006 238 / 0.85) 84%,
       var(--surface-canvas) 96%
     );
   }

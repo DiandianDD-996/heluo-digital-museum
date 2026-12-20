@@ -7,18 +7,35 @@
     flex-direction: column;
     min-height: 100dvh;
     background-color: var(--surface-canvas);
-    background-image:
-      var(--surface-skylight-wash),
-      var(--pattern-veil-gauze),
-      var(--pattern-yunlei);
-    background-repeat: no-repeat, no-repeat, repeat;
-    background-size: 100% 100%, 100% 100%, 72px 72px;
+    background-image: var(--pattern-yunlei);
+    background-repeat: repeat;
+    background-size: 72px 72px;
     color: var(--ink-secondary);
   }
 
+  .app-shell::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      var(--surface-skylight-wash),
+      var(--pattern-veil-gauze);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+  }
+
+  .app-shell--admin,
   .app-shell--admin-content,
   .app-shell--admin-operations {
     background-image: none;
+  }
+
+  .app-shell--admin::before,
+  .app-shell--admin-content::before,
+  .app-shell--admin-operations::before {
+    display: none;
   }
 
   /* ── Restrained Ambient Gallery Backdrop (Luoshui diffuse skylight + 0.5px Heluo armillary rings) ── */
@@ -363,7 +380,20 @@
     -webkit-backdrop-filter: none;
   }
 
-  .site-header :is(.theme-toggle, .locale-toggle, .login-link) {
+  .site-header .site-utilities :is(.theme-toggle, .locale-toggle, .audio-toggle, .notebook-toggle) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .site-header .site-utilities :is(.theme-toggle, .locale-toggle, .audio-toggle, .notebook-toggle):hover {
+    background: color-mix(in oklch, var(--ink-primary) 6%, transparent);
+    border-color: transparent;
+    color: var(--ink-primary);
+  }
+
+  .site-header :is(.theme-toggle, .locale-toggle, .login-link, .audio-toggle) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -373,7 +403,7 @@
     height: 36px;
     padding: 0 0.65rem;
     border: 1px solid transparent;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-secondary);
     font-size: var(--text-xs);
@@ -386,7 +416,7 @@
                 color var(--duration-ui) var(--ease-curatorial);
   }
 
-  .site-header :is(.theme-toggle, .locale-toggle, .login-link):hover {
+  .site-header :is(.theme-toggle, .locale-toggle, .login-link, .audio-toggle):hover {
     background: color-mix(in oklch, var(--ink-primary) 6%, transparent);
     border-color: transparent;
     color: var(--ink-primary);
@@ -397,7 +427,7 @@
     height: 16px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.7;
+    stroke-width: 1.65;
     stroke-linecap: round;
     stroke-linejoin: round;
     flex: 0 0 16px;
@@ -424,7 +454,7 @@
     height: 36px;
     padding: 0 0.65rem;
     border: 1px solid transparent;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-secondary);
     font-size: var(--text-xs);
@@ -446,7 +476,7 @@
     height: 15px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.75;
+    stroke-width: 1.65;
     stroke-linecap: round;
     stroke-linejoin: round;
     flex: 0 0 15px;
@@ -528,7 +558,7 @@
 
   html:not([data-theme="dark"]) .site-header > nav a {
     padding: 0 0.7rem;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     color: var(--ink-secondary);
   }
 
@@ -550,11 +580,11 @@
   }
 
   html:not([data-theme="dark"]) .site-header :is(.theme-toggle, .locale-toggle, .notebook-toggle, .audio-toggle) {
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     color: var(--ink-secondary);
   }
 
-  html:not([data-theme="dark"]) .site-header :is(.theme-toggle, .locale-toggle, .notebook-toggle, .audio-toggle):hover {
+  html:not([data-theme="dark"]) .site-header .site-utilities :is(.theme-toggle, .locale-toggle, .notebook-toggle, .audio-toggle):hover {
     background: oklch(93.8% 0.012 84 / 0.76);
     border-color: oklch(84% 0.016 82 / 0.56);
     color: var(--ink-primary);
@@ -566,7 +596,7 @@
   }
 
   html:not([data-theme="dark"]) .site-header .login-link {
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     border-color: var(--accent-jade);
     background: var(--accent-jade);
     color: var(--accent-jade-ink);
@@ -709,7 +739,7 @@
   }
 
   @media (min-width: 761px) and (max-width: 1560px) {
-    .site-footer__bottom {
+    html.has-floating-guide .site-footer__bottom {
       padding-right: clamp(9.5rem, 11vw, 10.5rem);
     }
   }
@@ -730,6 +760,57 @@
   /* ── 3. Mobile Bottom Tab Bar ── */
   .mobile-tab-bar {
     display: none;
+  }
+
+  /* Compact Desktop Header (961px–1220px): prevent brand subtitle & nav collision at 1024px */
+  @media (max-width: 1220px) and (min-width: 961px) {
+    .site-header {
+      gap: var(--space-4);
+      padding-inline: clamp(1rem, 2vw, 1.5rem);
+    }
+
+    .site-header .brand-copy small {
+      display: none;
+    }
+
+    .site-header > nav {
+      gap: clamp(0.6rem, 1.35vw, 1.25rem);
+    }
+
+    html:not([data-theme="dark"]) .site-header > nav a {
+      padding: 0 0.45rem;
+    }
+
+    html:not([data-theme="dark"]) .site-header > nav a::after {
+      left: 0.45rem;
+      right: 0.45rem;
+    }
+  }
+
+  @media (max-width: 1120px) and (min-width: 961px) {
+    .site-header .notebook-toggle,
+    .site-header .audio-toggle,
+    .site-header .theme-toggle {
+      width: 44px;
+      min-width: 44px;
+      padding-inline: 0;
+    }
+
+    .site-header .notebook-toggle span,
+    .site-header .audio-toggle span,
+    .site-header .theme-toggle span {
+      display: none;
+    }
+
+    .site-header .login-link {
+      max-width: 112px;
+      padding-inline: 0.75rem;
+    }
+
+    .site-header .account-label--desktop {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 
   /* Tablet & Mobile breakpoints */
@@ -786,12 +867,41 @@
       display: none;
     }
 
-    .site-header :is(.theme-toggle, .locale-toggle, .login-link, .audio-toggle) {
+    .site-header .site-utilities :is(.theme-toggle, .locale-toggle, .audio-toggle, .notebook-toggle) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .site-header .site-utilities :is(.theme-toggle, .locale-toggle, .audio-toggle, .notebook-toggle):hover {
+    background: color-mix(in oklch, var(--ink-primary) 6%, transparent);
+    border-color: transparent;
+    color: var(--ink-primary);
+  }
+
+  .site-header :is(.theme-toggle, .locale-toggle, .login-link, .audio-toggle) {
       width: 44px;
       min-width: 44px;
       height: 44px;
       min-height: 44px;
       padding: 0;
+    }
+
+    html:not([data-theme="dark"]) .site-header .login-link,
+    html[data-theme="dark"] .site-header .login-link {
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--ink-primary);
+      box-shadow: none;
+    }
+
+    html:not([data-theme="dark"]) .site-header .login-link:hover,
+    html[data-theme="dark"] .site-header .login-link:hover {
+      border-color: var(--accent-bronze);
+      background: color-mix(in oklch, var(--ink-primary) 6%, transparent);
+      color: var(--ink-primary);
     }
 
     .site-header .locale-toggle {
@@ -903,7 +1013,7 @@
 
     /* Reserve bottom room for main content on mobile routes without footer */
     .app-shell--exhibit-detail .site-main {
-      padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
     }
   }
 
@@ -998,6 +1108,84 @@
     html[data-theme="dark"] .mobile-tab-bar {
       background: var(--surface-subtle);
     }
+  }
+
+  /* Darkroom Immersive Route Header Takeover (Decision D2) */
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail,
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-main {
+    background: var(--surface-darkroom);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header {
+    background: oklch(11.6% 0.006 238 / 0.84);
+    border-bottom-color: var(--glass-dark-border);
+    box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.06);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header.is-scrolled {
+    background: oklch(11.6% 0.006 238 / 0.94);
+    border-bottom-color: var(--glass-dark-border);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header .brand-seal {
+    color: oklch(81% 0.048 78);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header .brand-copy b {
+    color: var(--ink-on-dark);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header .brand-copy small {
+    color: var(--ink-on-dark-muted);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header > nav a,
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header :is(.theme-toggle, .locale-toggle, .notebook-toggle, .audio-toggle) {
+    color: var(--ink-on-dark-muted);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header > nav a:hover,
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header > nav a.router-link-active,
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header .site-utilities :is(.theme-toggle, .locale-toggle, .notebook-toggle, .audio-toggle):hover {
+    color: var(--ink-on-dark);
+    background: oklch(95% 0.004 86 / 0.08);
+    border-color: transparent;
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header > nav a::after {
+    background: oklch(81% 0.048 78);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header .login-link {
+    border-color: var(--glass-dark-border);
+    background: oklch(20% 0.008 238 / 0.8);
+    color: var(--ink-on-dark);
+    box-shadow: none;
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .site-header .login-link:hover {
+    border-color: oklch(81% 0.048 78);
+    background: oklch(25% 0.010 238 / 0.9);
+    color: var(--ink-on-dark);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .mobile-tab-bar {
+    background: oklch(10.8% 0.006 238 / 0.96);
+    border-top-color: var(--glass-dark-border);
+    box-shadow: 0 -6px 24px oklch(0% 0 0 / 0.48);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .mobile-tab-bar a {
+    color: var(--ink-on-dark-muted);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .mobile-tab-bar a.is-active,
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .mobile-tab-bar a.router-link-active:not([href="/"]) {
+    color: oklch(82% 0.054 78);
+  }
+
+  html[data-exhibit-darkroom="true"] .app-shell--exhibit-detail .mobile-tab-bar a::before {
+    background: oklch(81% 0.048 78);
   }
 
   @media (forced-colors: active) {

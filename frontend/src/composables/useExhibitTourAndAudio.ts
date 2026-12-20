@@ -1,7 +1,7 @@
 import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import type AcousticRuler from '../components/AcousticRuler.vue'
-import { audioSystem } from '../lib/audioSystem'
+import { audioSystem, type CuratorialLightPreset, type OpeningCeremonySource } from '../lib/audioSystem'
 import { GUIDE_EXHIBIT_SLUG, type GuidePartName } from '../lib/guideTypes'
 import type { useLuoshengStore } from '../stores/luoshengStore'
 
@@ -23,6 +23,10 @@ export interface ExhibitViewerController {
   setView: (view: ExhibitViewName, options?: { animated?: boolean }) => void
   focusPart: (part: GuidePartName, options?: { animated?: boolean }) => void
   setMode: (mode: 'solid' | 'points') => void
+  playObservationPath: () => void
+  cancelObservationPath: () => void
+  setObservationView: (pose: 'side' | 'back') => void
+  setLightPreset?: (preset: CuratorialLightPreset) => void
 }
 
 export interface MicroTourStop {
@@ -71,6 +75,8 @@ export function getExhibitDetailCopy(locale: string, isStoneRakingExhibit: boole
     openDrawer: '展品档案',
     closeDrawer: '收起档案',
     spatialGuide: '空间标尺',
+    curatorialGuideBtn: '策展导览',
+    lightPresetTitle: '策展打光',
     microTourBtn: '3 步微导览',
     microTourPaused: '已交还手动视角 · 可继续下一步',
     microTourPlaying: '自动巡礼中 · 拖拽模型可随时接管',
@@ -79,6 +85,19 @@ export function getExhibitDetailCopy(locale: string, isStoneRakingExhibit: boole
     microTourResume: '继续自动',
     microTourPause: '暂停自动',
     microTourClose: '关闭导览',
+    observationQuestion: '侧面能数到几只足？',
+    observationExplore: '从侧面数一数，拖动转到背面。',
+    observationPlay: '演示',
+    observationSide: '看侧面',
+    observationBack: '看背面',
+    observationCompare: '对照图版',
+    observationStart: '开始观察',
+    observationReplay: '重播',
+    observationStop: '停止',
+    observationPlaying: '从侧面转向背面，第三只足在哪里？',
+    observationComplete: '转到背面，先前被挡住的第三只足露出来了。',
+    observationInterrupted: '镜头已停，可自由转动。',
+    observationDismiss: '关闭观察提示',
     back: '返回数字展厅',
     factLabels: ['来源', '材质', '位置'],
     material: '古青铜 PBR 网页重制',
@@ -134,6 +153,8 @@ export function getExhibitDetailCopy(locale: string, isStoneRakingExhibit: boole
     openDrawer: 'Object Plaque',
     closeDrawer: 'Hide Plaque',
     spatialGuide: 'Spatial Scale',
+    curatorialGuideBtn: 'Captions',
+    lightPresetTitle: 'Lighting',
     microTourBtn: '3-Step Tour',
     microTourPaused: 'Manual orbit active · Step whenever ready',
     microTourPlaying: 'Guided tour active · Drag anytime to take over',
@@ -142,6 +163,19 @@ export function getExhibitDetailCopy(locale: string, isStoneRakingExhibit: boole
     microTourResume: 'Auto',
     microTourPause: 'Pause',
     microTourClose: 'Close tour',
+    observationQuestion: 'How many legs are visible from the side?',
+    observationExplore: 'Count the legs, then drag to the back.',
+    observationPlay: 'Show me',
+    observationSide: 'Side',
+    observationBack: 'Back',
+    observationCompare: 'Compare',
+    observationStart: 'Start observing',
+    observationReplay: 'Replay',
+    observationStop: 'Stop',
+    observationPlaying: 'Watch for the third leg as the view turns.',
+    observationComplete: 'From behind, the hidden third leg comes into view.',
+    observationInterrupted: 'Camera stopped. Turn freely.',
+    observationDismiss: 'Dismiss observation prompt',
     back: 'Back to 3D Gallery',
     factLabels: ['Source', 'Material', 'Location'],
     material: 'Recrafted aged-bronze PBR',
@@ -193,6 +227,8 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
   loading: Ref<boolean>
   exhibit: Ref<TExhibit | null>
   isBronzeDingExhibit: ComputedRef<boolean>
+  isStoneRakingExhibit?: ComputedRef<boolean>
+  isDarkTheme?: ComputedRef<boolean>
   viewer: Ref<ExhibitViewerController | null>
   viewerRuntimeState: Ref<ExhibitViewerRuntimeState>
   viewerInteractive: ComputedRef<boolean>
@@ -203,7 +239,7 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
   focusedPart: Ref<GuidePartName | null>
   mobileInfoOpen: Ref<boolean>
   acousticRulerRef: Ref<InstanceType<typeof AcousticRuler> | null>
-  audio: { enabled: Ref<boolean>; enable: () => void }
+  audio: { enabled: Ref<boolean>; enable: () => void; triggerOpeningCeremony?: (source: OpeningCeremonySource) => Promise<boolean> }
   guideStore: ReturnType<typeof useLuoshengStore> | null
   activateViewer: () => void
   selectMode: (mode: 'solid' | 'points') => void
@@ -214,6 +250,8 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
     loading,
     exhibit,
     isBronzeDingExhibit,
+    isStoneRakingExhibit,
+    isDarkTheme,
     viewer,
     viewerRuntimeState,
     viewerInteractive,
@@ -247,15 +285,20 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
 
   const darkroomInviteCopy = computed(() => {
     const isBronze = exhibit.value?.slug === 'heluo-bronze-ding-3d'
+    const isLightGallery = !(isDarkTheme?.value) && !(isStoneRakingExhibit?.value) && displayMode.value === 'solid'
     if (locale.value === 'en-US') {
       return {
-        text: isBronze ? 'Enable darkroom soundscape · Warm Bronze' : 'Enable darkroom soundscape · Quiet Reading',
+        text: isBronze
+          ? (isLightGallery ? 'Enable gallery soundscape · Warm Bronze' : 'Enable darkroom soundscape · Warm Bronze')
+          : 'Enable darkroom soundscape · Quiet Reading',
         enable: 'Enable',
         dismiss: 'Dismiss soundscape invitation',
       }
     }
     return {
-      text: isBronze ? '开启暗房声景 ·《观器·温金》' : '开启暗房声景 ·《水岸·静读》',
+      text: isBronze
+        ? (isLightGallery ? '开启展厅声景 ·《观器·温金》' : '开启暗房声景 ·《观器·温金》')
+        : '开启暗房声景 ·《水岸·静读》',
       enable: '开启',
       dismiss: '关闭声景邀请',
     }
@@ -263,6 +306,7 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
 
   function acceptDarkroomInvite() {
     audio.enable()
+    void audio.triggerOpeningCeremony?.('darkroom-invite')
   }
 
   function dismissDarkroomInvite() {
@@ -278,8 +322,8 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
         {
           part: 'ear',
           indexLabel: '01 / 03',
-          title: 'Upright Loop Handles',
-          detail: 'Top view · Observe the paired cast handles rising symmetrically from the rim.',
+          title: 'Paired Upright Loops',
+          detail: 'Top view · Observe the two upright loops and their position on the rim.',
           toast: 'Step 1/3 · Upright Ears (Top)',
         },
         {
@@ -293,7 +337,7 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
           part: 'feet',
           indexLabel: '03 / 03',
           title: 'Tripod Columnar Legs',
-          detail: 'Back view · Compare the three load-bearing legs and mold-seam alignment.',
+          detail: 'Back view · Compare the three visible legs and their spacing in this digital reconstruction.',
           toast: 'Step 3/3 · Three Tripod Legs (Back)',
         },
       ]
@@ -302,7 +346,7 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
           part: 'ear',
           indexLabel: '01 / 03',
           title: '立耳对称轮廓',
-          detail: '俯视观察双立耳与口沿的铸接对称关系及内壁厚度。',
+          detail: '俯视观察口沿两侧的双立耳形态与相对位置。',
           toast: '导览 1/3 · 俯视双耳对称轮廓',
         },
         {
@@ -315,8 +359,8 @@ export function useExhibitTourAndAudio<TExhibit extends { slug: string }>(option
         {
           part: 'feet',
           indexLabel: '03 / 03',
-          title: '三足承重柱体',
-          detail: '转至背面比对三根实心柱足的间距与器底分范线迹。',
+          title: '背视三足',
+          detail: '转至背面，观察当前数字重制模型中三只足的相对位置。',
           toast: '导览 3/3 · 背面三足完整支撑',
         },
       ]

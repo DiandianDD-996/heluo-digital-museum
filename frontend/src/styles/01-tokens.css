@@ -22,10 +22,6 @@
     --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
     --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-    /* Aliases for compatibility */
-    --serif: var(--font-display);
-    --sans: var(--font-body);
-
     /* Type scale (minimum visible text floor >= 12px / 0.75rem) */
     --text-xs: 0.75rem;      /* 12px */
     --text-sm: 0.875rem;     /* 14px */
@@ -66,7 +62,7 @@
     --duration-ui: 180ms;
     --duration-enter: 320ms;
     --motion-ui-duration: var(--duration-ui);
-    --theme-motion-duration: var(--duration-ui);
+    --disabled-opacity: 0.52;
 
     /* ── Shell geometry ── */
     --header-height: 72px;
@@ -90,7 +86,7 @@
       radial-gradient(ellipse 84% 40% at 16% 0%, oklch(100% 0.002 86 / 0.78) 0%, transparent 66%),
       radial-gradient(ellipse 68% 34% at 86% 24%, oklch(93.5% 0.012 84 / 0.28) 0%, transparent 72%);
     --surface-paper-grain: none;
-    --footer-anchor-bg: oklch(12.2% 0.006 238);
+    --footer-anchor-bg: oklch(11.0% 0.006 238);
     --footer-anchor-card: oklch(16.2% 0.007 238 / 0.82);
     --footer-anchor-border: oklch(94% 0.005 230 / 0.12);
     --footer-anchor-ink: oklch(95.2% 0.004 86);
@@ -139,6 +135,7 @@
 
     --border-hairline: oklch(26% 0.012 238 / 0.10);
     --border-strong: oklch(24% 0.014 238 / 0.19);
+    --border-control: oklch(24% 0.014 238 / 0.28);
 
     --accent-jade: oklch(23.5% 0.014 238);
     --accent-jade-hover: oklch(31.5% 0.022 238);
@@ -190,83 +187,23 @@
     --shadow-lg: 0 8px 20px oklch(12% 0.008 238 / 0.11), 0 26px 56px oklch(14% 0.008 238 / 0.14);
     --button-tactile-sheen: inset 0 1px 0 oklch(100% 0.004 86 / 0.22), 0 2px 8px oklch(14% 0.008 238 / 0.15);
     --card-frame-sheen: inset 0 1px 0 oklch(100% 0.003 86 / 0.72);
-
-    /* ── Backwards-compatible token aliases for gradual migration ── */
-    --color-paper: var(--surface-canvas);
-    --color-paper-2: var(--surface-subtle);
-    --color-surface: var(--surface-elevated);
-    --color-ink: var(--ink-primary);
-    --color-text: var(--ink-secondary);
-    --color-muted: var(--ink-muted);
-    --color-rule: var(--border-hairline);
-    --color-rule-strong: var(--border-strong);
-    --color-action: var(--accent-jade);
-    --color-action-strong: var(--accent-jade-hover);
-    --color-action-ink: var(--accent-jade-ink);
-    --color-accent: var(--accent-seal);
-    --color-bronze: var(--accent-bronze);
-    --color-focus: var(--focus-color);
-    --color-danger: var(--status-negative);
-    --color-success: var(--status-positive);
-    --color-warning: var(--status-warning);
-
-    --theme-canvas: var(--surface-canvas);
-    --theme-canvas-raised: var(--surface-subtle);
-    --theme-surface: var(--surface-elevated);
-    --theme-surface-raised: var(--surface-elevated);
-    --theme-surface-canvas: var(--surface-canvas);
-    --theme-surface-section: var(--surface-subtle);
-    --theme-surface-content: var(--surface-elevated);
-    --theme-surface-control: var(--surface-elevated);
-    --theme-surface-control-hover: oklch(93.8% 0.007 78);
-    --theme-surface-control-active: oklch(91.8% 0.009 76);
-    --theme-text: var(--ink-secondary);
-    --theme-text-strong: var(--ink-primary);
-    --theme-text-muted: var(--ink-muted);
-    --theme-border: var(--border-hairline);
-    --theme-border-strong: var(--border-strong);
-    --theme-action: var(--accent-jade);
-    --theme-action-strong: var(--accent-jade-hover);
-    --theme-action-ink: var(--accent-jade-ink);
-    --theme-primary-surface: var(--accent-jade);
-    --theme-primary-surface-hover: var(--accent-jade-hover);
-    --theme-primary-text: var(--accent-jade-ink);
-    --theme-secondary-surface: transparent;
-    --theme-secondary-surface-hover: var(--surface-subtle);
-    --theme-secondary-text: var(--ink-primary);
-    --theme-accent: var(--accent-bronze);
-    --theme-focus: var(--focus-color);
-    --theme-focus-ring: var(--focus-ring);
-    --theme-control-min: var(--control-min);
-    --theme-control-radius: var(--radius-sm);
-    --theme-card-radius: var(--radius-md);
-    --theme-shadow-surface: var(--shadow-sm);
-    --theme-shadow-float: var(--shadow-lg);
-    --theme-danger: var(--status-negative);
-    --theme-danger-surface: var(--status-negative-bg);
-    --theme-danger-surface-hover: oklch(53% 0.145 29 / 0.14);
-    --theme-success: var(--status-positive);
-    --theme-success-surface: var(--status-positive-bg);
-    --theme-warning: var(--status-warning);
-    --theme-warning-surface: var(--status-warning-bg);
-    --theme-info: var(--status-info);
-    --theme-info-surface: var(--status-info-bg);
-    --theme-disabled-opacity: 0.52;
   }
 
   /* ── Dark Theme: Cold Obsidian Gallery (冷夜玄青 · 苍冥曜石黑 — 彻底去棕去泥感，以冷暗建筑空间衬托暖香槟鎏金、粉绿锈与朱砂红) ── */
   html[data-theme="dark"] {
     color-scheme: dark;
 
-    --surface-canvas: oklch(12.2% 0.006 238);
-    --surface-subtle: oklch(14.8% 0.007 238);
-    --surface-elevated: oklch(17.6% 0.008 238);
-    --surface-plinth: oklch(14.2% 0.007 238);
-    --surface-stone-band: oklch(13.6% 0.007 238);
-    --surface-vitrine: oklch(13.8% 0.007 238);
+    --surface-canvas: oklch(14.5% 0.006 238);
+    --surface-subtle: oklch(17.5% 0.007 238);
+    --surface-elevated: oklch(21.0% 0.008 238);
+    --surface-plinth: oklch(16.0% 0.007 238);
+    --surface-stone-band: oklch(17.5% 0.007 238);
+    --surface-vitrine: oklch(10.8% 0.006 238);
     --surface-vitrine-spotlight:
       radial-gradient(ellipse 72% 58% at 50% 16%, oklch(74% 0.044 78 / 0.15) 0%, oklch(42% 0.016 230 / 0.09) 46%, transparent 74%);
-    --surface-skylight-wash: none;
+    --surface-skylight-wash:
+      linear-gradient(transparent, transparent),
+      linear-gradient(transparent, transparent);
     --surface-paper-grain: none;
 
     /* 1. 极简建筑隐纬微距十字点 (72x72 冷夜曜石底上98%留白，极简克制) */
@@ -289,33 +226,34 @@
 
     /* 4. 冷夜暗房柔光渐隐罩染 */
     --pattern-veil-gauze:
-      radial-gradient(ellipse 72% 64% at 50% 46%, oklch(12.2% 0.006 238 / 0.78) 0%, oklch(12.2% 0.006 238 / 0.36) 58%, transparent 100%);
+      radial-gradient(ellipse 72% 64% at 50% 46%, oklch(14.5% 0.006 238 / 0.78) 0%, oklch(14.5% 0.006 238 / 0.36) 58%, transparent 100%);
 
     --surface-band: var(--pattern-brocade);
     --surface-ambient-wash: var(--pattern-yunlei);
     --surface-card-sheen: var(--pattern-brocade);
     --surface-spotlight: radial-gradient(ellipse 76% 64% at 50% 14%, oklch(34% 0.018 234 / 0.26), transparent 74%);
-    --surface-darkroom: oklch(10.8% 0.006 238);
+    --surface-darkroom: oklch(10.0% 0.006 238);
     --exhibit-stage-bg-color: oklch(13.2% 0.006 238);
     --exhibit-stage-bg-image:
       radial-gradient(ellipse 60% 54% at 50% 24%, oklch(42% 0.022 228 / 0.22) 0%, oklch(22% 0.010 236 / 0.16) 48%, transparent 78%),
       radial-gradient(ellipse 64% 40% at 50% 80%, oklch(26% 0.010 238 / 0.22) 0%, transparent 74%),
-      linear-gradient(180deg, oklch(12.2% 0.006 238 / 0.80) 0%, oklch(15.2% 0.007 238 / 0.68) 50%, oklch(10.8% 0.006 238 / 0.88) 100%),
+      linear-gradient(180deg, oklch(14.5% 0.006 238 / 0.80) 0%, oklch(17.5% 0.007 238 / 0.68) 50%, oklch(10.0% 0.006 238 / 0.88) 100%),
       url('/media/editorial/digital-gallery-hall.webp');
 
     --ink-primary: oklch(95.0% 0.004 86);
-    --ink-secondary: oklch(79.5% 0.006 228);
-    --ink-muted: oklch(64.0% 0.007 230);
+    --ink-secondary: oklch(80.5% 0.006 228);
+    --ink-muted: oklch(67.0% 0.007 230);
 
-    --border-hairline: oklch(92% 0.008 232 / 0.10);
-    --border-strong: oklch(92% 0.010 232 / 0.18);
+    --border-hairline: oklch(92% 0.008 232 / 0.11);
+    --border-strong: oklch(92% 0.010 232 / 0.20);
+    --border-control: oklch(92% 0.010 232 / 0.22);
 
     /* Primary action uses warm champagne titanium-gold; accents use burnished bronze & bronze-patina green */
     --accent-jade: oklch(82% 0.054 78);
     --accent-jade-hover: oklch(87% 0.058 78);
     --accent-jade-ink: oklch(13% 0.007 238);
-    --accent-bronze: oklch(74% 0.062 74);
-    --accent-bronze-soft: oklch(74% 0.062 74 / 0.16);
+    --accent-bronze: oklch(80% 0.064 74);
+    --accent-bronze-soft: oklch(80% 0.064 74 / 0.14);
     --accent-patina: oklch(68% 0.072 168);
     --accent-patina-soft: oklch(68% 0.072 168 / 0.15);
     --accent-seal: oklch(65% 0.136 27);
@@ -325,25 +263,25 @@
     --swatch-ring: oklch(96% 0.006 232 / 0.22);
     --plinth-contact-shadow: oklch(4% 0.006 238 / 0.68);
 
-    --status-positive: oklch(72% 0.076 164);
-    --status-positive-bg: oklch(72% 0.076 164 / 0.13);
-    --status-warning: oklch(77% 0.080 76);
-    --status-warning-bg: oklch(77% 0.080 76 / 0.13);
-    --status-negative: oklch(68% 0.136 27);
-    --status-negative-bg: oklch(68% 0.136 27 / 0.14);
+    --status-positive: oklch(78% 0.082 164);
+    --status-positive-bg: oklch(72% 0.076 164 / 0.11);
+    --status-warning: oklch(82% 0.084 76);
+    --status-warning-bg: oklch(77% 0.080 76 / 0.11);
+    --status-negative: oklch(76% 0.135 27);
+    --status-negative-bg: oklch(68% 0.136 27 / 0.12);
     --status-info: var(--accent-bronze);
-    --status-info-bg: oklch(74% 0.062 74 / 0.13);
+    --status-info-bg: oklch(80% 0.064 74 / 0.10);
 
     --focus-color: oklch(82% 0.054 78);
     --focus-ring: 0 0 0 3px oklch(82% 0.054 78 / 0.28);
 
-    --glass-light-bg: oklch(15.2% 0.007 238 / 0.84);
+    --glass-light-bg: oklch(17.5% 0.007 238 / 0.84);
     --glass-light-bg-solid: var(--surface-subtle);
     --glass-light-border: oklch(92% 0.008 232 / 0.11);
-    --glass-dark-bg: oklch(13.0% 0.006 238 / 0.84);
-    --glass-dark-bg-solid: oklch(14.8% 0.007 238);
+    --glass-dark-bg: oklch(12.5% 0.006 238 / 0.84);
+    --glass-dark-bg-solid: oklch(14.5% 0.006 238);
     --glass-dark-border: oklch(92% 0.008 232 / 0.14);
-    --glass-compact-bg: oklch(18.6% 0.008 238 / 0.86);
+    --glass-compact-bg: oklch(21.0% 0.008 238 / 0.86);
     --glass-compact-bg-solid: var(--surface-elevated);
     --glass-compact-border: oklch(92% 0.008 232 / 0.13);
     --glass-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.07);
@@ -352,10 +290,6 @@
     --shadow-sm: 0 6px 20px oklch(0% 0 0 / 0.36);
     --shadow-md: 0 16px 38px oklch(0% 0 0 / 0.44);
     --shadow-lg: 0 26px 60px oklch(0% 0 0 / 0.54);
-
-    --theme-surface-control-hover: oklch(21.2% 0.009 238);
-    --theme-surface-control-active: oklch(24.5% 0.010 238);
-    --theme-danger-surface-hover: oklch(68% 0.136 27 / 0.20);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -363,7 +297,6 @@
       --duration-fast: 0ms;
       --duration-ui: 0ms;
       --duration-enter: 120ms;
-      --theme-motion-duration: 0ms;
     }
   }
 }

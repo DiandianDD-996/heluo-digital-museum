@@ -191,4 +191,13 @@ describe('PointerCursor', () => {
 
     wrapper.unmount()
   })
+
+  it('keeps App.vue admin workspace excluded from PointerCursor and cursor-hiding CSS', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const appSfc = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
+    const motionCss = readFileSync(resolve(process.cwd(), 'src/styles/06-motion.css'), 'utf8')
+    expect(appSfc).toContain('loadPointerCursor && !isAdminRoute')
+    expect(motionCss).toContain('.app-shell:not(.app-shell--admin)')
+  })
 })

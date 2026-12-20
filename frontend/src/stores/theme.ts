@@ -5,7 +5,7 @@ export type Theme = 'light' | 'dark'
 const STORAGE_KEY = 'heluo.theme'
 const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined'
 const storedTheme = isBrowser ? window.localStorage.getItem(STORAGE_KEY) : null
-const current = ref<Theme>(storedTheme === 'dark' ? 'dark' : 'light')
+const current = ref<Theme>(storedTheme === 'light' ? 'light' : 'dark')
 
 export interface ThemeTransitionOrigin {
   x?: number
@@ -19,7 +19,7 @@ function syncDocument(theme: Theme) {
   document.documentElement.dataset.theme = theme
   document.documentElement.style.colorScheme = theme
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-  if (meta) meta.content = theme === 'dark' ? '#12110f' : '#f7faf8'
+  if (meta) meta.content = theme === 'dark' ? '#0c1015' : '#f9f6f0'
 }
 
 syncDocument(current.value)
@@ -28,7 +28,7 @@ function resolveOrigin(origin?: ThemeTransitionOrigin): { x: number; y: number }
   if (origin && typeof origin.x === 'number' && typeof origin.y === 'number' && (origin.x > 0 || origin.y > 0)) {
     return { x: origin.x, y: origin.y }
   }
-  const btn = document.querySelector<HTMLElement>('.theme-toggle')
+  const btn = document.querySelector<HTMLElement>('.theme-toggle:not(.audio-toggle)')
   if (btn) {
     const rect = btn.getBoundingClientRect()
     if (rect.width > 0 && rect.height > 0) {

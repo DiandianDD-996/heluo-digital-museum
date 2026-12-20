@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const setMode = vi.hoisted(() => vi.fn())
 const focusPart = vi.hoisted(() => vi.fn())
+const playObservationPath = vi.hoisted(() => vi.fn())
+const cancelObservationPath = vi.hoisted(() => vi.fn())
+const setObservationView = vi.hoisted(() => vi.fn())
 const recovery = vi.hoisted(() => ({ consume: vi.fn(() => false), reload: vi.fn() }))
 const routeHarness = vi.hoisted(() => ({
   route: null as null | { params: { slug: string }; fullPath: string },
@@ -38,6 +41,7 @@ vi.mock('vue-router', async () => {
 import ExhibitDetailView from './ExhibitDetailView.vue'
 import { audioSystem } from '../lib/audioSystem'
 import { useAudio } from '../stores/audio'
+import { useCuratorialBookmarks } from '../stores/curatorialBookmarks'
 
 const viewerStub = defineComponent({
   name: 'ThreeExhibitViewer',
@@ -47,13 +51,16 @@ const viewerStub = defineComponent({
     tourFocusMode: { type: Boolean, default: false },
     activePart: { type: String, default: null },
   },
-  emits: ['mode-change', 'quality-change', 'state-change', 'point-cloud-state', 'part-focus', 'user-interact'],
+  emits: ['mode-change', 'quality-change', 'state-change', 'point-cloud-state', 'part-focus', 'user-interact', 'view-change', 'observation-path-state'],
   setup(props, { emit, expose }) {
     onMounted(() => emit('state-change', 'ready'))
     expose({
       setMode: (mode: 'solid' | 'points') => { setMode(mode); emit('mode-change', mode) },
       focusPart: (part: string, opts?: unknown) => { focusPart(part, opts); emit('part-focus', part) },
       setView: vi.fn(), resetView: vi.fn(), rotate: vi.fn(), zoomIn: vi.fn(), zoomOut: vi.fn(),
+      playObservationPath: () => { playObservationPath(); emit('observation-path-state', 'playing') },
+      cancelObservationPath: () => { cancelObservationPath(); emit('observation-path-state', 'interrupted') },
+      setObservationView: (view: 'side' | 'back') => setObservationView(view),
     })
     return () => h('div', {
       class: 'viewer-stub',
@@ -89,6 +96,11 @@ describe('ExhibitDetailView point-cloud mode control', () => {
   beforeEach(() => {
     setMode.mockReset()
     focusPart.mockReset()
+    playObservationPath.mockReset()
+    cancelObservationPath.mockReset()
+    setObservationView.mockReset()
+    useCuratorialBookmarks().clearBookmarks()
+    useCuratorialBookmarks().closeSheet()
     recovery.consume.mockReset().mockReturnValue(false)
     recovery.reload.mockReset()
     apiGet.mockReset().mockResolvedValue(exhibitFixture)
@@ -133,6 +145,35 @@ describe('ExhibitDetailView point-cloud mode control', () => {
     expect(setMode).toHaveBeenLastCalledWith('solid')
     expect(tourAction.text()).toBe('点云讲解')
     expect(wrapper.get('.dock-mode-switch').attributes('data-mode')).toBe('solid')
+    wrapper.unmount()
+  })
+
+  it('offers the interruptible camera prompt and keeps side/back plates with the visit journal', async () => {
+    const wrapper = mount(ExhibitDetailView, {
+      global: { stubs: { ThreeExhibitViewer: viewerStub, BottomSheet: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="bronze-observation-invite"]').text()).toContain('侧面能数到几只足')
+    await wrapper.get('[data-testid="start-observation-path"]').trigger('click')
+    expect(setObservationView).toHaveBeenLastCalledWith('side')
+    expect(playObservationPath).not.toHaveBeenCalled()
+    expect(useCuratorialBookmarks().isBookmarked('exhibit', 'heluo-bronze-ding-3d')).toBe(false)
+    await wrapper.get('[data-testid="start-observation-path"]').trigger('click')
+    expect(playObservationPath).toHaveBeenCalledOnce()
+    await wrapper.get('[data-testid="start-observation-path"]').trigger('click')
+    expect(cancelObservationPath).toHaveBeenCalledOnce()
+
+    expect(wrapper.get('[data-testid="observation-plate-side"] img').attributes('src')).toContain('bronze-ding-side.webp')
+    expect(wrapper.get('[data-testid="observation-plate-back"] img').attributes('src')).toContain('bronze-ding-back.webp')
+    await wrapper.get('[data-testid="observation-plate-side"]').trigger('click')
+    expect(setObservationView).toHaveBeenLastCalledWith('side')
+    await wrapper.get('[data-testid="observation-plate-back"]').trigger('click')
+    expect(setObservationView).toHaveBeenLastCalledWith('back')
+    await wrapper.get('[data-testid="bronze-observation-journal"]').trigger('click')
+    expect(useCuratorialBookmarks().isBookmarked('exhibit', 'heluo-bronze-ding-3d')).toBe(true)
+    expect(useCuratorialBookmarks().sheetOpen.value).toBe(true)
+
     wrapper.unmount()
   })
 

@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "revision": "ir-v1",
+  "license": "CC0-1.0",
+  "generationMethod": "Deterministic stereo early-reflection + filtered exponential velvet/Gaussian tail IRs normalized for Web Audio ConvolverNode.",
+  "totalBytes": 54871,
+  "byteBudget": 180000,
+  "items": [
+    {
+      "id": "corridor",
+      "title": "石廊中混响 IR",
+      "file": "corridor.m4a",
+      "url": "/media/audio/ir/corridor.m4a",
+      "mimeType": "audio/mp4",
+      "durationSeconds": 1.35,
+      "decaySeconds": 1.15,
+      "sampleRate": 44100,
+      "channels": 2,
+      "nominalBitRate": 96000,
+      "bytes": 19024,
+      "sha256": "12d68879bf9967a5f9235f62914eb0a89aee7032c088f23057a9334dd885fc0b",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "bronze-darkroom",
+      "title": "青铜暗房深混响 IR",
+      "file": "bronze-darkroom.m4a",
+      "url": "/media/audio/ir/bronze-darkroom.m4a",
+      "mimeType": "audio/mp4",
+      "durationSeconds": 1.85,
+      "decaySeconds": 1.55,
+      "sampleRate": 44100,
+      "channels": 2,
+      "nominalBitRate": 96000,
+      "bytes": 26879,
+      "sha256": "82963909ddab1a3a11e779112bfefbe8079c115f3d0244fc3ed48e9288a39f8b",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "catalog-nearfield",
+      "title": "阅览室近场短混响 IR",
+      "file": "catalog-nearfield.m4a",
+      "url": "/media/audio/ir/catalog-nearfield.m4a",
+      "mimeType": "audio/mp4",
+      "durationSeconds": 0.65,
+      "decaySeconds": 0.52,
+      "sampleRate": 44100,
+      "channels": 2,
+      "nominalBitRate": 96000,
+      "bytes": 8968,
+      "sha256": "6a28bf3ec35ee5ff956bf021f1d17b7dcf58c522a7c6ed0b007064399e42de6f",
+      "license": "CC0-1.0"
+    }
+  ]
+}

@@ -739,6 +739,8 @@ test('暗房锁住背景滚轮与触摸滚动，关闭后保留位置并恢复�
     expect(await page.evaluate(() => scrollY), 'Closing preserves the background position').toBe(y)
     await swipe(430)
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y + 30)
+    // Wait for swipe momentum to settle before taking the post-swipe baseline for wheel delta assertions.
+    await page.waitForTimeout(350)
     const afterSwipe = await page.evaluate(() => scrollY)
     await page.mouse.move(160, 240)
     await page.mouse.wheel(0, 230)
@@ -936,7 +938,7 @@ for (const { width, height, locale } of [
     await page.setViewportSize({ width, height })
     await page.addInitScript(lang => localStorage.setItem('heluo.locale', lang), locale)
     await page.goto('/shop')
-    const motif = page.locator('.product-motif-chip').first()
+    const motif = page.locator('[data-testid="open-provenance-btn"]').first()
     await expect(motif).toHaveAccessibleName(/查看溯源|Open provenance/)
     await motif.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await hitBox(motif)

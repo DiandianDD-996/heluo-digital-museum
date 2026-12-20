@@ -25,9 +25,9 @@ const ARTIFACT_REFS: readonly ArtifactRefCard[] = [
   },
   {
     slug: 'water-bird-bronze',
-    terms: ['河洛水鸟纹铜器', '水鸟纹铜器', 'Water-bird Motif Bronze'],
-    titleZh: '河洛水鸟纹铜器',
-    titleEn: 'Water-bird Motif Bronze',
+    terms: ['水鸟青铜雕塑', '河洛水鸟纹铜器', '水鸟纹铜器', 'Water-bird Bronze Sculpture', 'Water-bird Motif Bronze'],
+    titleZh: '水鸟青铜雕塑',
+    titleEn: 'Water-bird Bronze Sculpture',
     metaZh: '青铜承盘 · 洛水生灵意象',
     metaEn: 'Bronze Stand · Riverine Bird Motif',
     image: '/media/editorial/explore-water-bird-bronze-user-v2.webp',
@@ -52,9 +52,9 @@ const ARTIFACT_REFS: readonly ArtifactRefCard[] = [
   },
   {
     slug: 'painted-pottery-water-jar',
-    terms: ['彩陶水纹壶', 'Painted Pottery Water Jar'],
-    titleZh: '彩陶水纹壶',
-    titleEn: 'Painted Pottery Water Jar',
+    terms: ['彩陶水纹罐', '彩陶水纹壶', 'Painted Water-pattern Jar', 'Painted Pottery Water Jar'],
+    titleZh: '彩陶水纹罐',
+    titleEn: 'Painted Water-pattern Jar',
     metaZh: '新石器彩陶 · 双漩流纹',
     metaEn: 'Neolithic Pottery · Twin Vortex',
     image: '/media/editorial/explore-painted-pottery-jar-user-v2.webp',
@@ -73,9 +73,11 @@ const ARTIFACT_REFS: readonly ArtifactRefCard[] = [
 const props = withDefaults(defineProps<{
   text: string
   enableArtifactPreview?: boolean
+  friendlySourceLabels?: boolean
   excludeSlug?: string | null
 }>(), {
   enableArtifactPreview: false,
+  friendlySourceLabels: false,
   excludeSlug: null,
 })
 
@@ -113,6 +115,18 @@ function splitArtifactMentions(raw: string): Segment[] {
   return segments
 }
 
+function formatFriendlySourceLabel(url: URL, rawCandidate: string): string {
+  if (!props.friendlySourceLabels) return rawCandidate
+  const host = url.hostname.toLowerCase()
+  if (host.includes('clevelandart.org')) {
+    return isEnglish.value ? 'Cleveland Museum of Art Archive ↗' : '克利夫兰艺术博物馆藏品档案 ↗'
+  }
+  if (host.includes('sketchfab.com')) {
+    return isEnglish.value ? 'Sketchfab 3D CC0 Model ↗' : 'Sketchfab 3D 公开模型档案 ↗'
+  }
+  return `${url.hostname.replace(/^www\./, '')} ↗`
+}
+
 const parts = computed<Segment[]>(() => {
   const result: Segment[] = []
   const expression = /https?:\/\/[^\s<>"'，。；！？、【】]+/giu
@@ -125,7 +139,7 @@ const parts = computed<Segment[]>(() => {
       const url = new URL(candidate)
       if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) continue
       if (start > cursor) result.push(...splitArtifactMentions(props.text.slice(cursor, start)))
-      result.push({ text: candidate, href: url.href })
+      result.push({ text: formatFriendlySourceLabel(url, candidate), href: url.href })
       cursor = start + candidate.length
     } catch { /* Invalid URLs remain plain, escaped Vue text. */ }
   }

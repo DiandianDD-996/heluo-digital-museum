@@ -12,6 +12,10 @@ const threeState = vi.hoisted(() => ({
     maxPolarAngle: number
     minAzimuthAngle: number
     minPolarAngle: number
+    getAzimuthalAngle: () => number
+    getPolarAngle: () => number
+    listenToKeyEvents: ReturnType<typeof vi.fn>
+    stopListenToKeyEvents: ReturnType<typeof vi.fn>
   }>,
   renderers: [] as Array<{
     camera?: { position: { x: number; y: number; z: number } }
@@ -22,6 +26,8 @@ const threeState = vi.hoisted(() => ({
     render: ReturnType<typeof vi.fn>
     scene?: import('three').Scene
     shadowMap: { enabled: boolean; type: number }
+    toneMapping: number
+    toneMappingExposure: number
   }>,
   compileResolvers: [] as Array<() => void>,
   compileSnapshots: [] as Array<{ pointCloud?: import('three').Points; dust?: import('three').Points; visible?: boolean; opacity?: number; depthWrite?: boolean }>,
@@ -97,7 +103,11 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', async () => {
     maxPolarAngle = 0
     minAzimuthAngle = 0
     maxAzimuthAngle = 0
+    getAzimuthalAngle = vi.fn(() => 0)
+    getPolarAngle = vi.fn(() => Math.PI / 2)
     private readonly listeners = new Map<string, Set<() => void>>()
+    listenToKeyEvents = vi.fn((_element: HTMLElement) => undefined)
+    stopListenToKeyEvents = vi.fn()
 
     constructor(_camera: unknown, _element: HTMLElement) { threeState.controls.push(this) }
     update() {}
@@ -256,6 +266,7 @@ describe('ThreeExhibitViewer pointer ownership', () => {
   })
 
   it('updates the ambient hall fog when the active theme changes and cleans up the listener', async () => {
+    delete document.documentElement.dataset.theme
     hidden = false
     const wrapper = mount(ThreeExhibitViewer, {
       props: { modelUrl: '/model.glb', coverImageUrl: '/cover.png', alt: '青铜鼎', enablePointCloud: false },
@@ -271,20 +282,20 @@ describe('ThreeExhibitViewer pointer ownership', () => {
     await vi.waitFor(() => expect(threeState.renderers[0]?.scene).toBeDefined())
 
     const fog = threeState.renderers[0]?.scene?.fog as import('three').FogExp2
-    expect(fog.color.getHexString()).toBe('f4f3ef')
-    expect(wrapper.get('.three-canvas').attributes('data-theme-fog')).toBe('light')
-
-    document.documentElement.dataset.theme = 'dark'
-    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'dark' }))
     expect(fog.color.getHexString()).toBe('0d1014')
     expect(wrapper.get('.three-canvas').attributes('data-theme-fog')).toBe('dark')
+
+    document.documentElement.dataset.theme = 'light'
+    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'light' }))
+    expect(fog.color.getHexString()).toBe('f4f3ef')
+    expect(wrapper.get('.three-canvas').attributes('data-theme-fog')).toBe('light')
 
     threeState.compileResolvers[0]?.()
     await flushPromises()
     wrapper.unmount()
-    document.documentElement.dataset.theme = 'light'
-    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'light' }))
-    expect(fog.color.getHexString()).toBe('0d1014')
+    document.documentElement.dataset.theme = 'dark'
+    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'dark' }))
+    expect(fog.color.getHexString()).toBe('f4f3ef')
   })
 
   it('uses the lower fixed-cost renderer profile on a phone viewport', async () => {
@@ -702,6 +713,151 @@ describe('ThreeExhibitViewer pointer ownership', () => {
     runFrame(3600)
     expect(wrapper.emitted('view-change')?.at(-1)).toEqual(['front'])
     expect(controls.target.y).toBeCloseTo(baseTargetY, 2)
+    wrapper.unmount()
+  })
+
+  it('plays the Blender observation path and hands camera control back without a jump', async () => {
+    hidden = false
+    const wrapper = mount(ThreeExhibitViewer, {
+      props: { modelUrl: '/model.glb', coverImageUrl: '/cover.png', alt: '青铜鼎', enablePointCloud: false },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await vi.waitFor(() => expect(threeState.controls).toHaveLength(1))
+    await vi.waitFor(() => expect(threeState.modelLoads).toHaveLength(1))
+    const THREE = await import('three')
+    const scene = new THREE.Group()
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial()))
+    threeState.modelLoads[0]?.({ scene })
+    await flushPromises()
+    threeState.compileResolvers[0]?.()
+    await flushPromises()
+    const canvasRegion = wrapper.get('.three-canvas')
+    expect(canvasRegion.attributes('role')).toBe('region')
+    expect(canvasRegion.attributes('tabindex')).toBe('0')
+    expect(canvasRegion.attributes('aria-describedby')).toBe('three-viewer-keyboard-help')
+    expect(callbacks.size).toBe(1)
+    runFrame(1016)
+
+    const exposed = wrapper.vm as unknown as { playObservationPath: () => void; rotate: () => void }
+    const renderer = threeState.renderers[0]!
+    exposed.rotate()
+    for (const event of ['pointerdown', 'wheel']) {
+      exposed.playObservationPath()
+      expect(canvasRegion.attributes('data-auto-rotate')).toBe('false')
+      runFrame(performance.now() + 2100)
+      const position = { ...renderer.camera!.position }
+      canvasRegion.get('canvas').element.dispatchEvent(new Event(event))
+      expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['interrupted'])
+      runFrame(performance.now() + 2400)
+      expect({ ...renderer.camera!.position }).toEqual(position)
+    }
+    exposed.playObservationPath()
+    expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['playing'])
+    runFrame(1116)
+    const stoppedAt = {
+      x: renderer.camera!.position.x,
+      y: renderer.camera!.position.y,
+      z: renderer.camera!.position.z,
+    }
+
+    canvasRegion.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['interrupted'])
+    runFrame(1216)
+    const before = Math.atan2(stoppedAt.x, stoppedAt.z)
+    const after = Math.atan2(renderer.camera!.position.x, renderer.camera!.position.z)
+    expect(Math.sin(after - before)).toBeCloseTo(Math.sin(-Math.PI / 18), 6)
+    expect(renderer.camera!.position.y).toBeCloseTo(stoppedAt.y, 6)
+    wrapper.unmount()
+    expect(callbacks.size).toBe(0)
+  })
+
+  it('enables AgX tone mapping, switches curatorial light presets, emits observation keyframes and throttled spatial telemetry, and keeps toneMapped off on point cloud & dust shaders', async () => {
+    hidden = false
+    const wrapper = mount(ThreeExhibitViewer, {
+      props: {
+        modelUrl: '/model.glb',
+        coverImageUrl: '/cover.png',
+        alt: '青铜鼎',
+        lightPreset: 'spotlight',
+        audioEnergy: 0.75,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await vi.waitFor(() => expect(threeState.modelLoads).toHaveLength(1))
+
+    const THREE = await import('three')
+    const renderer = threeState.renderers[0]!
+    expect(renderer.toneMapping).toBe(THREE.AgXToneMapping)
+    expect(wrapper.get('.three-canvas').attributes('data-tone-mapping')).toBe('agx')
+    expect(wrapper.get('.three-canvas').attributes('data-light-preset')).toBe('spotlight')
+
+    const scene = new THREE.Group()
+    const geom = new THREE.BoxGeometry(1, 2, 1)
+    scene.add(new THREE.Mesh(geom, new THREE.MeshStandardMaterial()))
+    threeState.modelLoads[0]?.({ scene })
+    await flushPromises()
+    threeState.compileResolvers[0]?.()
+    await flushPromises()
+
+    // Confirm contact AO plane is mounted in the scene graph
+    const contactAo = renderer.scene?.getObjectByName('plinth-contact-ao')
+    expect(contactAo).toBeDefined()
+
+    // Switch lighting presets via expose and verify exposure + dataset updates
+    const exposed = wrapper.vm as unknown as {
+      setLightPreset: (preset: 'daylight' | 'spotlight' | 'raking') => void
+      setMode: (mode: 'solid' | 'points') => void
+      playObservationPath: () => void
+      setView: (view: 'front' | 'left' | 'right' | 'back' | 'top', opts?: { animated?: boolean }) => void
+    }
+    exposed.setLightPreset('daylight')
+    expect(wrapper.get('.three-canvas').attributes('data-light-preset')).toBe('daylight')
+    const daylightExposure = renderer.toneMappingExposure
+    exposed.setLightPreset('raking')
+    expect(wrapper.get('.three-canvas').attributes('data-light-preset')).toBe('raking')
+    expect(renderer.toneMappingExposure).toBeLessThan(daylightExposure)
+
+    // Verify point cloud & dust shaders disable tone mapping and include real aColor / curvature / uAudioEnergy
+    exposed.setMode('points')
+    await vi.waitFor(() => expect(threeState.compileSnapshots).toHaveLength(2))
+    const pcMat = threeState.compileSnapshots[1]!.pointCloud!.material as import('three').ShaderMaterial
+    expect(pcMat.toneMapped).toBe(false)
+    expect(pcMat.vertexShader).toContain('aCurvature')
+    expect(pcMat.vertexShader).toContain('goldInlay22k')
+    expect(pcMat.vertexShader).toContain('realAlbedo')
+    const dustObj = renderer.scene!.children.find(
+      (child) => child instanceof THREE.Points && child !== threeState.compileSnapshots[1]!.pointCloud,
+    ) as import('three').Points<import('three').BufferGeometry, import('three').ShaderMaterial> | undefined
+    expect(dustObj).toBeDefined()
+    expect(dustObj!.material.toneMapped).toBe(false)
+    expect(dustObj!.material.uniforms.uAudioEnergy).toBeDefined()
+    threeState.compileResolvers[1]?.()
+    await flushPromises()
+
+    // Run frame and confirm audioEnergy propagates to dustMaterial uniform
+    runFrame(1100)
+    expect(dustObj!.material.uniforms.uAudioEnergy.value).toBeCloseTo(0.75, 2)
+
+    // Stationary frames must not spam spatial-telemetry
+    runFrame(1200)
+    expect(wrapper.emitted('spatial-telemetry')).toBeUndefined()
+
+    // Play Blender 6s observation path and confirm keyframes + throttled spatial-telemetry fire
+    now = 1200
+    exposed.playObservationPath()
+    runFrame(1700) // past alignDuration (420ms) -> frame 0 'side'
+    runFrame(4700) // past 3000ms -> frame 1 'reveal'
+    runFrame(7800) // past 6000ms -> frame 2 'back'
+    expect(wrapper.emitted('observation-keyframe')).toEqual([
+      [{ id: 'side', index: 0 }],
+      [{ id: 'reveal', index: 1 }],
+      [{ id: 'back', index: 2 }],
+    ])
+    expect(wrapper.emitted('observation-path-state')?.at(-1)).toEqual(['complete'])
+    expect((wrapper.emitted('spatial-telemetry')?.length ?? 0)).toBeGreaterThanOrEqual(2)
+
     wrapper.unmount()
   })
 })

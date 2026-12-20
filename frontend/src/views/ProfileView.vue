@@ -8,7 +8,6 @@ import FluidButton from '../components/FluidButton.vue'
 import { useLocale } from '../stores/locale'
 import { useTheme } from '../stores/theme'
 import { audioSystem } from '../lib/audioSystem'
-import { createGsapContext, revealSequence, shouldRunGsapReveal } from '../lib/gsap'
 
 const ProfileAppointments = defineAsyncComponent(() => import('../components/ProfileAppointments.vue'))
 const ProfileOrders = defineAsyncComponent(() => import('../components/ProfileOrders.vue'))
@@ -92,18 +91,7 @@ const error = ref('')
 const saving = ref(false)
 const recordsSentinel = ref<HTMLElement | null>(null)
 const recordsReady = ref(false)
-const root = ref<HTMLElement | null>(null)
 let recordsObserver: IntersectionObserver | undefined
-let gsapContext: ReturnType<typeof createGsapContext>
-
-function setupEntrance() {
-  if (!shouldRunGsapReveal() || !root.value) return
-  gsapContext?.revert()
-  gsapContext = createGsapContext(root.value, () => {
-    revealSequence('[data-motion="profile-story"] > *', { stagger: 0.06 })
-    revealSequence('[data-motion="profile-panel"] > *', { stagger: 0.04, delay: 0.12 })
-  })
-}
 
 function observeRecords() {
   if (typeof IntersectionObserver === 'undefined' || !recordsSentinel.value) {
@@ -134,18 +122,13 @@ async function loadProfile() {
 }
 
 onMounted(loadProfile)
-onMounted(setupEntrance)
 onBeforeUnmount(() => {
   recordsObserver?.disconnect()
-  gsapContext?.revert()
 })
 
-watch(recordsReady, async (ready) => {
+watch(recordsReady, (ready) => {
   if (!ready) return
   void audioSystem.playNarrative('opening', { volume: 0.24 })
-  if (!shouldRunGsapReveal()) return
-  await nextTick()
-  revealSequence('[data-motion="profile-records"] > *', { stagger: 0.08 })
 })
 
 async function save() {
@@ -170,7 +153,7 @@ async function logout() {
 </script>
 
 <template>
-  <section ref="root" class="auth-page profile-page" data-motion-page="profile">
+  <section class="auth-page profile-page" data-motion-page="profile">
     <!-- Visitor Archive Sidebar / Header Card -->
     <aside class="profile-story" data-motion="profile-story" :aria-label="copy.storyAria">
       <div class="profile-story__media" aria-hidden="true">
@@ -184,15 +167,14 @@ async function logout() {
           alt=""
         />
         <span class="profile-story__scrim"></span>
-        <span class="profile-story__plate font-mono">{{ pavilionMedia.caption }}</span>
       </div>
       <div class="profile-story__copy">
         <p class="eyebrow">{{ copy.storyEyebrow }}</p>
         <h2>{{ copy.storyTitle }}</h2>
         <p class="profile-story__intro">{{ copy.storyIntro }}</p>
         <nav class="profile-story__links" :aria-label="copy.quickLinksAria">
-          <RouterLink to="/appointment"><span class="font-mono">01</span>{{ copy.booking }} <b aria-hidden="true">↗</b></RouterLink>
-          <RouterLink to="/shop"><span class="font-mono">02</span>{{ copy.orders }} <b aria-hidden="true">↗</b></RouterLink>
+          <RouterLink to="/appointment"><span class="font-mono">01</span>{{ copy.booking }} <b aria-hidden="true">→</b></RouterLink>
+          <RouterLink to="/shop"><span class="font-mono">02</span>{{ copy.orders }} <b aria-hidden="true">→</b></RouterLink>
         </nav>
       </div>
     </aside>
@@ -202,10 +184,10 @@ async function logout() {
       <section class="profile-account-panel" data-motion="profile-panel">
         <header class="profile-account-heading">
           <div class="profile-account-id">
-            <span class="profile-account-mark" aria-hidden="true">{{ (auth.user.nickname || auth.user.username).slice(0, 1) }}</span>
+            <span class="profile-account-mark" aria-hidden="true">{{ ((auth.user.nickname && !/^\?+$/.test(auth.user.nickname) ? auth.user.nickname : auth.user.username)).slice(0, 1) }}</span>
             <div>
               <p class="eyebrow">{{ copy.context }}</p>
-              <h1>{{ auth.user.nickname || auth.user.username }}</h1>
+              <h1>{{ auth.user.nickname && !/^\?+$/.test(auth.user.nickname) ? auth.user.nickname : auth.user.username }}</h1>
               <p class="profile-identity font-mono">@{{ auth.user.username }} · {{ auth.user.roles.join(' / ') }}</p>
             </div>
           </div>
@@ -264,9 +246,17 @@ async function logout() {
         </p>
 
         <div class="profile-notebook-rail__actions">
+          <RouterLink
+            v-if="bookmarks.count.value === 0"
+            class="fluid-button fluid-button--primary fluid-button--sm"
+            to="/explore"
+          >
+            {{ locale === 'en-US' ? 'Browse collection →' : '去馆藏挑第一件 →' }}
+          </RouterLink>
           <button
             type="button"
-            class="fluid-button fluid-button--primary fluid-button--sm"
+            class="fluid-button fluid-button--sm"
+            :class="bookmarks.count.value === 0 ? 'fluid-button--secondary' : 'fluid-button--primary'"
             data-testid="profile-open-notebook-btn"
             @click="bookmarks.openSheet()"
           >
@@ -282,9 +272,6 @@ async function logout() {
           >
             {{ exportingNotebook ? (locale === 'en-US' ? 'Exporting PNG…' : '正在导出长图…') : (locale === 'en-US' ? 'Export Long-Scroll PNG' : '导出手账长图 PNG') }}
           </button>
-          <RouterLink v-else class="fluid-button fluid-button--secondary fluid-button--sm" to="/explore">
-            {{ locale === 'en-US' ? 'Browse collection →' : '去馆藏挑第一件 →' }}
-          </RouterLink>
         </div>
       </section>
 
@@ -318,7 +305,7 @@ async function logout() {
   position: sticky;
   top: calc(var(--header-height) + var(--space-5));
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: var(--surface-elevated);
   overflow: hidden;
 }
@@ -432,7 +419,7 @@ async function logout() {
   gap: var(--space-5);
   padding: var(--space-6);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: var(--surface-elevated);
 }
 
@@ -538,7 +525,7 @@ async function logout() {
   gap: var(--space-4);
   padding: var(--space-6);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   background: var(--surface-elevated);
 }
 
@@ -581,7 +568,7 @@ async function logout() {
   min-height: 72px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--surface-subtle);
   color: var(--ink-primary);
   transition: border-color var(--duration-fast) var(--ease-curatorial),

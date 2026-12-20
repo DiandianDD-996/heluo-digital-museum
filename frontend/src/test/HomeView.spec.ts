@@ -46,7 +46,7 @@ describe('HomeView', () => {
     const heroSource = heroPicture.get('source')
     const heroImage = heroPicture.get('.corridor-home__hero-media')
     expect(heroSource.attributes('media')).toBe('(max-width: 760px)')
-    expect(heroSource.attributes('srcset')).toContain('home-hero-light-v5-portrait.webp 483w')
+    expect(heroSource.attributes('srcset')).toContain('home-hero-dark-v5-portrait.webp 483w')
     expect(heroImage.attributes('fetchpriority')).toBe('high')
     expect(wrapper.find('.home-cover__armillary').exists()).toBe(true)
     const closeup3d = wrapper.get('.home-inline-link')
@@ -54,7 +54,7 @@ describe('HomeView', () => {
 
     const cardImages = wrapper.findAll('.home-theme img')
     expect(cardImages[0]?.attributes('src')).toBe('/media/editorial/explore-bronze-jue-user-v2.webp')
-    expect(cardImages[2]?.attributes('src')).toBe('/media/editorial/heluo-river-map-home-384w-v1.webp')
+    expect(cardImages[2]?.attributes('src')).toBe('/media/editorial/heluo-river-map-home-640w-v1.webp')
     expect(cardImages.every(image => {
       const srcset = image.attributes('srcset') ?? ''
       return srcset.includes('640w') && (srcset.includes('192w') || srcset.includes('320w'))

@@ -1,6 +1,33 @@
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+
 export interface ChartPoint {
   x: number
   y: number
+}
+
+/**
+ * Tracks compact mobile chart viewports so SVG viewBox proportions keep axis text >= 12px.
+ */
+export function useCompactChartViewport(breakpointPx = 640) {
+  const isCompact = ref(
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(`(max-width: ${breakpointPx}px)`).matches
+      : false,
+  )
+  let mq: MediaQueryList | undefined
+  const sync = (event: MediaQueryListEvent) => {
+    isCompact.value = event.matches
+  }
+  onMounted(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    mq = window.matchMedia(`(max-width: ${breakpointPx}px)`)
+    isCompact.value = mq.matches
+    mq.addEventListener?.('change', sync)
+  })
+  onBeforeUnmount(() => {
+    mq?.removeEventListener?.('change', sync)
+  })
+  return isCompact
 }
 
 const NICE_STEP_CANDIDATES = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const

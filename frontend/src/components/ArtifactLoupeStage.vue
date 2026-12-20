@@ -12,6 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (event: 'error'): void
+  (event: 'loupe-feedback', payload: { kind: 'toggle' | 'zoom' | 'lightbox-open' | 'lightbox-close'; zoom?: number }): void
 }>()
 
 const { locale } = useLocale()
@@ -42,6 +43,20 @@ let panOriginX = 0
 let panOriginY = 0
 
 const MAGNIFICATION = 2.5
+const VERNIER_TICKS = Array.from({ length: 24 }, (_, idx) => {
+  const angleRad = (idx * Math.PI * 2) / 24
+  const major = idx % 6 === 0
+  const innerR = major ? 73 : 76.5
+  const outerR = 81.5
+  return {
+    idx,
+    major,
+    x1: Number((84 + Math.cos(angleRad) * innerR).toFixed(2)),
+    y1: Number((84 + Math.sin(angleRad) * innerR).toFixed(2)),
+    x2: Number((84 + Math.cos(angleRad) * outerR).toFixed(2)),
+    y2: Number((84 + Math.sin(angleRad) * outerR).toFixed(2)),
+  }
+})
 
 const isFinePointer = () =>
   typeof window !== 'undefined'
@@ -83,6 +98,12 @@ const loupeImageStyle = computed(() => {
   }
 })
 
+function toggleLoupe() {
+  loupeEnabled.value = !loupeEnabled.value
+  if (!loupeEnabled.value) loupeActive.value = false
+  emit('loupe-feedback', { kind: 'toggle' })
+}
+
 function openLightbox() {
   const dialog = lightboxRef.value
   if (!dialog || dialog.open) return
@@ -92,6 +113,7 @@ function openLightbox() {
   panY.value = 0
   lightboxOpen.value = true
   dialog.showModal()
+  emit('loupe-feedback', { kind: 'lightbox-open', zoom: 1.8 })
   void nextTick(() => {
     if (dialog.open) closeBtnRef.value?.focus({ preventScroll: true })
   })
@@ -101,6 +123,7 @@ function closeLightbox() {
   lightboxRef.value?.close()
   lightboxOpen.value = false
   dragging = false
+  emit('loupe-feedback', { kind: 'lightbox-close' })
   void nextTick(() => {
     triggerBtnRef.value?.focus({ preventScroll: true })
   })
@@ -112,6 +135,7 @@ function setZoom(next: 1 | 1.8 | 2.8) {
     panX.value = 0
     panY.value = 0
   }
+  emit('loupe-feedback', { kind: 'zoom', zoom: next })
 }
 
 function onLightboxPointerDown(event: PointerEvent) {
@@ -165,6 +189,7 @@ function containTab(event: KeyboardEvent) {
       :srcset="srcset"
       :sizes="sizes"
       :alt="alt"
+      fetchpriority="high"
       decoding="async"
       @error="emit('error')"
     />
@@ -178,6 +203,20 @@ function containTab(event: KeyboardEvent) {
       aria-hidden="true"
     >
       <img class="loupe-lens__img" :src="src" alt="" :style="loupeImageStyle" />
+      <span class="loupe-lens__glass" aria-hidden="true"></span>
+      <svg class="loupe-lens__vernier" viewBox="0 0 168 168" aria-hidden="true">
+        <circle class="loupe-lens__inner-ring" cx="84" cy="84" r="73" />
+        <line
+          v-for="tick in VERNIER_TICKS"
+          :key="tick.idx"
+          :x1="tick.x1"
+          :y1="tick.y1"
+          :x2="tick.x2"
+          :y2="tick.y2"
+          :class="{ 'is-major': tick.major }"
+        />
+      </svg>
+      <span class="loupe-lens__bezel" aria-hidden="true"></span>
       <span class="loupe-lens__crosshair"></span>
       <span class="loupe-lens__readout font-mono">2.5× · {{ Math.round(loupePctX) }},{{ Math.round(loupePctY) }}</span>
     </div>
@@ -188,7 +227,7 @@ function containTab(event: KeyboardEvent) {
         class="loupe-pill loupe-pill--desktop font-mono"
         data-glass="dark"
         :aria-pressed="loupeEnabled"
-        @click="loupeEnabled = !loupeEnabled; if (!loupeEnabled) loupeActive = false"
+        @click="toggleLoupe"
       >
         {{ loupeEnabled ? (isEnglish ? '2.5× Loupe On' : '2.5× 微距镜已启') : (isEnglish ? '2.5× Loupe Off' : '开启 2.5× 微距镜') }}
       </button>
@@ -280,8 +319,8 @@ function containTab(event: KeyboardEvent) {
   max-height: 484px;
   object-fit: contain;
   border-radius: var(--radius-xs);
-  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
-  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, #000 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 84% 84% at 50% 50%, oklch(0% 0 0) 58%, oklch(0% 0 0 / 0.72) 78%, transparent 100%);
   filter: drop-shadow(0 20px 28px var(--plinth-contact-shadow));
 }
 
@@ -293,9 +332,13 @@ function containTab(event: KeyboardEvent) {
   width: 168px;
   height: 168px;
   border-radius: 50%;
-  border: 1.5px solid var(--accent-bronze);
+  border: 1.5px solid oklch(74% 0.072 74 / 0.88);
   background: var(--surface-vitrine);
-  box-shadow: 0 0 0 1px oklch(100% 0 0 / 0.16) inset, var(--shadow-lg);
+  box-shadow:
+    0 0 0 1px oklch(34% 0.036 68 / 0.72),
+    0 0 0 2.5px oklch(82% 0.064 78 / 0.48),
+    0 12px 26px oklch(6% 0.006 238 / 0.64),
+    var(--shadow-lg);
   overflow: hidden;
   pointer-events: none;
 }
@@ -310,13 +353,74 @@ function containTab(event: KeyboardEvent) {
   will-change: transform;
 }
 
+/* Convex glass specular sheen & soft optical edge vignette matching RakingLightViewer */
+.loupe-lens__glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 34% 30%, oklch(97% 0.025 82 / 0.22) 0%, oklch(94% 0.018 82 / 0.06) 24%, transparent 46%),
+    radial-gradient(circle at 50% 50%, transparent 62%, oklch(8% 0.006 238 / 0.34) 94%, oklch(4% 0.006 238 / 0.56) 100%);
+}
+
+/* 24-division engraved brass vernier reticle ring */
+.loupe-lens__vernier {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.loupe-lens__inner-ring {
+  fill: none;
+  stroke: oklch(86% 0.062 78 / 0.34);
+  stroke-width: 0.75;
+}
+
+.loupe-lens__vernier line {
+  stroke: oklch(86% 0.068 78 / 0.62);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.loupe-lens__vernier line.is-major {
+  stroke: oklch(90% 0.072 80 / 0.9);
+  stroke-width: 1.3;
+}
+
+/* Dual-gradient burnished beveled brass bezel */
+.loupe-lens__bezel {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  padding: 2.5px;
+  background:
+    conic-gradient(
+      from 315deg,
+      oklch(86% 0.072 78 / 0.85),
+      oklch(44% 0.044 66 / 0.72),
+      oklch(28% 0.026 62 / 0.82),
+      oklch(76% 0.068 74 / 0.78),
+      oklch(86% 0.072 78 / 0.85)
+    );
+  -webkit-mask: linear-gradient(oklch(0% 0 0) 0 0) content-box, linear-gradient(oklch(0% 0 0) 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  box-shadow: inset 0 0 0 1px oklch(92% 0.052 82 / 0.28);
+}
+
 .loupe-lens__crosshair {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, transparent calc(50% - 0.5px), oklch(82% 0.054 78 / 0.42) 50%, transparent calc(50% + 0.5px)),
-    linear-gradient(0deg, transparent calc(50% - 0.5px), oklch(82% 0.054 78 / 0.42) 50%, transparent calc(50% + 0.5px));
+    linear-gradient(90deg, transparent calc(50% - 0.5px), oklch(84% 0.056 78 / 0.44) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(0deg, transparent calc(50% - 0.5px), oklch(84% 0.056 78 / 0.44) 50%, transparent calc(50% + 0.5px));
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 12px, oklch(0% 0 0) 13px 26px, transparent 27px);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 0 12px, oklch(0% 0 0) 13px 26px, transparent 27px);
 }
 
 .loupe-lens__readout {
@@ -347,7 +451,7 @@ function containTab(event: KeyboardEvent) {
   align-items: center;
   min-height: 44px;
   padding: 0 0.8rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--ink-on-dark);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -428,7 +532,7 @@ function containTab(event: KeyboardEvent) {
   display: inline-flex;
   padding: 3px;
   border: 1px solid oklch(92% 0.008 232 / 0.18);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: oklch(14% 0.007 238 / 0.85);
 }
 
@@ -437,7 +541,7 @@ function containTab(event: KeyboardEvent) {
   min-height: 44px;
   padding: 0 0.75rem;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink-on-dark-muted);
   font-family: var(--font-mono);

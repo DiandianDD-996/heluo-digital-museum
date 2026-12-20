@@ -137,8 +137,8 @@ async function onFileSelected(event: Event) {
   height: 32px;
   object-fit: cover;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-sunken);
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-subtle);
 }
 
 .admin-media-uploader__spec {
@@ -149,12 +149,12 @@ async function onFileSelected(event: Event) {
 .admin-media-uploader__ok {
   margin: 0;
   font-size: var(--text-xs);
-  color: var(--jade);
+  color: var(--accent-jade);
 }
 
 .admin-media-uploader__err {
   margin: 0;
   font-size: var(--text-xs);
-  color: var(--danger);
+  color: var(--status-negative);
 }
 </style>

@@ -98,6 +98,11 @@ export function buildDemoPreviewOverlay(real: DashboardAnalyticsPayload): Dashbo
     clone.kpis.prevPeriodPv = Math.round(pvSum * 0.87)
     clone.kpis.periodUv = uvSum
     clone.kpis.prevPeriodUv = Math.round(uvSum * 0.89)
+    if (clone.kpis.totalUsers < 50) {
+      clone.kpis.totalUsers = Math.max(clone.kpis.totalUsers, Math.round(uvSum * 0.38))
+      clone.kpis.newUsersCount = Math.max(clone.kpis.newUsersCount, Math.round(uvSum * 0.11))
+      clone.kpis.prevNewUsersCount = Math.round(clone.kpis.newUsersCount * 0.88)
+    }
     clone.topContent = [
       { routeType: 'EXHIBIT', slug: 'heluo-bronze-ding-3d', title: '河洛青铜鼎 · 3D 数字重制展项', pv: Math.round(pvSum * 0.145), uv: Math.round(uvSum * 0.19) },
       { routeType: 'ARTIFACT', slug: 'heluo-bronze-ding', title: '河洛青铜鼎（数字重制）', pv: Math.round(pvSum * 0.105), uv: Math.round(uvSum * 0.14) },
@@ -121,12 +126,12 @@ export function buildDemoPreviewOverlay(real: DashboardAnalyticsPayload): Dashbo
         return { date, bookedPeople: 0, checkedInPeople: 0, cancelledPeople: 0, bookingCount: 0 }
       }
       const isWeekend = dow === 0 || dow === 6
-      const base = isWeekend ? 116 : 68
-      const bookedPeople = Math.round(base + 18 * Math.sin(idx * 0.61) + (idx / Math.max(1, days)) * 12)
+      const base = isWeekend ? 44 : 26
+      const bookedPeople = Math.round(base + 7 * Math.sin(idx * 0.61) + (idx / Math.max(1, days)) * 6)
       const isPastOrToday = idx < days - 1
       const checkedInPeople = isPastOrToday ? Math.round(bookedPeople * (0.82 + 0.06 * Math.cos(idx))) : Math.round(bookedPeople * 0.35)
       const cancelledPeople = Math.max(1, Math.round(bookedPeople * 0.07))
-      const bookingCount = Math.max(4, Math.round(bookedPeople / 2.3))
+      const bookingCount = Math.max(2, Math.round(bookedPeople / 2.2))
       totalVisitors += bookedPeople
       totalCheckedIn += checkedInPeople
       totalOrders += bookingCount

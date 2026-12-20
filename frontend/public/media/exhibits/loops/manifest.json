@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "revision": "bronze-ding-poster-loop-v1",
+  "sourceMaster": "assets/models/bronze-ding/source/heluo-bronze-ding-v5.6.blend",
+  "sourceMasterSha256": "df0828a8d0d1031510bb4ec480afcd28d3d3d7d88cf1b7dd281537c37e3e4be8",
+  "totalBytes": 93049,
+  "byteBudget": 1200000,
+  "files": [
+    {
+      "id": "bronze-ding-poster-loop",
+      "file": "bronze-ding-poster-loop.mp4",
+      "url": "/media/exhibits/loops/bronze-ding-poster-loop.mp4",
+      "mimeType": "video/mp4",
+      "width": 960,
+      "height": 540,
+      "fps": 24,
+      "durationSeconds": 6.0,
+      "frames": 144,
+      "codec": "h264",
+      "pixFmt": "yuv420p",
+      "hasAudio": false,
+      "bytes": 93049,
+      "sha256": "3e1bd2f8f079bd57c43210912e66b52bc4ef010014fa7689c3280e8a424eef55"
+    }
+  ]
+}

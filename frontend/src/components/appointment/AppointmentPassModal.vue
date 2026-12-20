@@ -160,8 +160,8 @@ defineExpose({ closeModal })
 .pass-modal-stage {
   width: min(100%, 940px);
   display: grid;
-  gap: var(--space-5);
-  padding: clamp(0.5rem, 1.5vw, 1rem);
+  gap: var(--space-3);
+  padding: 0.25rem clamp(0.5rem, 1.5vw, 1rem);
   color: oklch(95% 0.012 86);
 }
 
@@ -170,7 +170,7 @@ defineExpose({ closeModal })
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
   border-bottom: 1px solid oklch(86% 0.03 80 / 0.16);
 }
 
@@ -209,13 +209,13 @@ defineExpose({ closeModal })
   width: 44px;
   height: 44px;
   border: 1px solid oklch(86% 0.02 80 / 0.22);
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: oklch(84% 0.01 82);
   font-size: 1.35rem;
   line-height: 1;
   cursor: pointer;
-  transition: border-color 180ms var(--ease-standard), color 180ms var(--ease-standard);
+  transition: border-color 180ms var(--ease-curatorial), color 180ms var(--ease-curatorial);
 }
 
 .pass-modal-close:hover {
@@ -227,13 +227,22 @@ defineExpose({ closeModal })
   min-width: 0;
 }
 
+.pass-modal-body :deep(.exlibris-plate) {
+  min-height: 296px;
+}
+
+.pass-modal-body :deep(.exlibris-plate__stage img) {
+  max-height: 196px;
+  width: auto;
+}
+
 .pass-modal-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-top: var(--space-3);
+  padding-top: var(--space-2);
   border-top: 1px solid oklch(86% 0.03 80 / 0.14);
 }
 
@@ -265,7 +274,7 @@ defineExpose({ closeModal })
   font-weight: 500;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: color 180ms var(--ease-standard);
+  transition: color 180ms var(--ease-curatorial);
 }
 
 .pass-modal-stay:hover {
@@ -279,13 +288,13 @@ defineExpose({ closeModal })
   gap: 0.45rem;
   min-height: 44px;
   padding: 0 1.4rem;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: oklch(95% 0.008 86);
   color: oklch(13% 0.006 238);
   font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
-  transition: opacity 180ms var(--ease-standard);
+  transition: opacity 180ms var(--ease-curatorial);
 }
 
 .pass-modal-profile:hover {
@@ -299,12 +308,12 @@ defineExpose({ closeModal })
 
 .pass-modal-fade-enter-active,
 .pass-modal-fade-leave-active {
-  transition: opacity 260ms var(--ease-standard);
+  transition: opacity 260ms var(--ease-curatorial);
 }
 
 .pass-modal-fade-enter-active .pass-modal-stage,
 .pass-modal-fade-leave-active .pass-modal-stage {
-  transition: transform 320ms var(--ease-standard), opacity 260ms var(--ease-standard);
+  transition: transform 320ms var(--ease-curatorial), opacity 260ms var(--ease-curatorial);
 }
 
 .pass-modal-fade-enter-from,

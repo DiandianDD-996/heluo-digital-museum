@@ -4,6 +4,8 @@
 
 ## 1. 功能需求（第一版核心）
 
+F-05/A-02/N-03/N-06 增量：[青铜鼎观察体验与验收记录](plans/2026-12-13-bronze-ding-discovery-experience.md) 本地通过。v5.6 母版与 3 个关键机位复验、v5.5 双档 GLB 不变；首页看点手动启动、侧背观察与打断、双语图版、主动保存及 WebGL 恢复通过 4 项隔离浏览器专项。前端 485 项单测、类型与生产构建通过。原 F-05 范围不变，N-03 真机、读屏和正式入口不关闭。
+
 F-05 可选扩展：[本地洛笙启用记录](plans/2026-11-26-enable-local-luosheng.md)已在 8088 验收签核馆藏资料问答；外部模型保持关闭，不代表模型接入或线上启用。
 
 F-05 / 洛笙可选扩展：[点云三步微导览与向导同屏](showcase/SOURCES.md#点云与洛笙亮点)已验证三个停靠点、馆藏资料直出及展开证据卡；非外部模型或公网验收。
@@ -27,7 +29,7 @@ F-03/F-04/F-05 关联回归：[迁移保留人工编辑、图版语言降级与�
 | F-11 | P1 | 管理员维护商品上下架、库存与订单状态 | 已完成 |
 | F-12 | P1 | 前台核心界面中英文切换 | 已完成 |
 | F-13 | P1 | 后台基础运营统计仪表盘与管理工作台 2.0（阶段 1：5 分组 12 独立路由、网站 PV/UV 采集、`7/30/90` 天多维图表看板及 Apple Design 视觉重构、分类与洛笙治理专页；阶段 2：自然月排班日历、90 天批量排班/开关、前厅扫码快核与防注入 BOM CSV 导出；阶段 3：`Ctrl+K` 全局快捷指令栏与 3D 展项/文创商品（快捷补货+双语溯源）/商城订单（明细时间轴抽屉+BOM CSV 导出）/审计日志/观众账号 5 大独立专页及全服务端检索，后端 `116/116`、前端 `86/86（464/464）`、首屏 JS `77,146 / 81,638 B`） | 阶段 1–3 已完成 |
-| F-14 | P1 | 前后台浅/深双主题切换与持久化 | 已完成 |
+| F-14 | P1 | 前后台浅/深双主题切换与持久化（2026-12-20 调整为全站默认深色启动、保留手动切浅色持久化，[计划与 PocketBay #329 上线记录](plans/2026-12-20-default-dark-theme-and-pocketbay-deploy.md)，前端 `104/104 (533/533)`、首屏 JS `80,625 B`、`heluo` `release 18203` 实测通过） | 已完成 |
 
 ## 2. 自创数字资产与非功能需求
 
@@ -128,3 +130,20 @@ N-03 / N-06 [默认构建产物独立门禁](plans/2026-11-25-production-mobile-
 | N-01、N-02、N-05、N-06 | **Track 5.1（独立生产编排加固与轻量可观测性）已通过**：[compose.yaml](../deploy/compose.yaml) 与 [backend/Dockerfile](../backend/Dockerfile) 补齐重启策略、`/actuator/health` 与 `/healthz` 健康检查、`/var/uploads` 非 root 权属、CPU/内存限额与 `TZ`；新增 [Caddyfile.example](../deploy/Caddyfile.example)；接入 `micrometer-registry-prometheus`（仅内网无代理直采或 `ADMIN` 可访问，Nginx/Caddy 全阻断 `/actuator/`）及默认关闭且受 `ADMIN` 保护的 `springdoc-openapi:2.8.8`（`v3`/`swagger-ui`/`uploads` 已从 SPA 公开放行正则剔除）。终局门禁：后端 `134/134`、`compose config` `0` 错、前端 `89/89（472/472）`、首屏 JS `78,497 / 81,638 B`、隔离 MySQL 全量 E2E **60/60 通过**（2 skip）。T5.2 外部/人工签核项保持挂起（不关闭 `F-06` 与 `N-03`）。 |
 | F-06、F-13、N-06 | **Track 4（P2 去 JPA、清重依赖与大文件拆分）已通过**：后端去除零使用 JPA 改用 `spring-boot-starter-jdbc`（[OrderController.java](../backend/src/main/java/com/heluo/museum/store/OrderController.java) 配置 `noRollbackFor = PaymentExpiredException.class`），抽离 [CsvExportSupport.java](../backend/src/main/java/com/heluo/museum/common/web/CsvExportSupport.java) 与三大后台 Service，JAR 由 `74,703,908 B` 降至 **`45,733,628 B`**（**-38.8%**），冷启动实测 `11.218s`；前端清零 `element-plus`/`@element-plus/icons-vue`/`motion-v`，落地 [MuseumIcon.vue](../frontend/src/components/MuseumIcon.vue)、[AdminSelect.vue](../frontend/src/components/AdminSelect.vue) 与原生拖拽 [BottomSheet.vue](../frontend/src/components/BottomSheet.vue)；[07-admin.css](../frontend/src/styles/07-admin.css) 拆为 `styles/admin/*.css` 6 模块（零 `#hex`/零 `!important`/零 `--el-`），[AppointmentView.vue](../frontend/src/views/AppointmentView.vue)（`2,846→870`）、[ExhibitDetailView.vue](../frontend/src/views/ExhibitDetailView.vue)（`2,609→899`）、[HomeView.vue](../frontend/src/views/HomeView.vue)（`1,973→387`）、[LuoshengSiteGuide.vue](../frontend/src/components/LuoshengSiteGuide.vue)（`1,926→263`）完成拆解，[AdminOperationsView.vue](../frontend/src/views/AdminOperationsView.vue)（`754→390`）新增按权限过滤的后台 2.0 工作台直达条。终局门禁：后端 `136/136`、前端 `90/90（474/474）`、首屏 JS **`78,245 / 81,638 B`**、全量 JS **`757,341 B`**（**-10.1%**）、CSS **`15,483 / 80,000 B`**（全量 `77,928 B`）、隔离 MySQL 8.4 全量 E2E **60/60 通过**（2 skip）。 |
 | F-07、F-13、N-05、N-06 | **提交前审查阻塞修复（2 P1 + 1 P2，2026-11-29）已验收**：全库 `LIKE` 检索统一采用 [CsvExportSupport.escapeLike](../backend/src/main/java/com/heluo/museum/common/web/CsvExportSupport.java) + `escape '!'`；Flyway [V35](../backend/src/main/resources/db/migration/V35__add_appointment_verification_code_conflict.sql) 与 [AppointmentVerificationBackfill.java](../backend/src/main/java/com/heluo/museum/appointment/AppointmentVerificationBackfill.java) 对碰撞码双标冲突并审计留痕，[AdminAppointmentService.java](../backend/src/main/java/com/heluo/museum/appointment/AdminAppointmentService.java) 歧义按码核销返 `409` 防误核并由 [AdminAppointmentsView.vue](../frontend/src/views/AdminAppointmentsView.vue) 区分按单 ID 核销与直核；[compose.yaml](../deploy/compose.yaml) 固定 `MUSEUM_UPLOAD_DIR: /var/uploads` 对齐 `museum-uploads`。修复后实测：后端 `139/139`、前端 `90/90（474/474）`、首屏 JS `78,228 / 81,638 B`、`compose config` `0` 错、隔离真实 MySQL 8.4 全量 E2E **60 passed, 2 skipped**（含姓名/`%`/`_` 搜索）及真实 MySQL 同码双票碰撞 `409` 拦截与 `AP` 精确核销 `200` 实测通过（容器实机重建持久化待运行 Docker 引擎签收；不关闭 `F-06`/`N-03`）。 |
+
+## 7. 前端样式深度升级与体验精修（Track 0–6，2026-12-06～12-07）
+
+> 执行依据：[前端样式升级执行方案](plans/2026-12-06-frontend-style-upgrade-goal.md)。本增量仅收敛本地应用与隔离 QA 体验，不改变上表 `F-06`（M01）与 `N-03`（宿主/真机/盲测）的外部挂起结论。
+
+| 关联需求 | 增量与证据 |
+| --- | --- |
+| F-01～F-05、F-07～F-14、N-06 | **Track 0–6 全链路闭环通过**：完成 `heluo-display-semibold-subset.woff2` 扩字子集（`639` 字形 / `114,304 B`，缺字清零）、全站 `<12px` 与未定义 CSS 变量清零、`4` 份路由 CSS 纳入 `@layer views` 与 `AdminShell.css` 按需拆包、后台看板方向 B+D3 与表头对齐及去空洞 `^ 新增`、暗房 3D 顶底栏黑曜接管（D2）与移动端海报适配、首页三脉 `1.35fr : 1fr : 1fr` 与 `gsap.matchMedia()` 叙事、探索页无实框陈列与 `320px` 类目全显、`design.md` 同步更新并归档 `design-qa-2026-08-15-tactile-ui.md`（D1）；经 `oil-ui` 视觉初审、真实浏览器 UX 走查与二轮无源码复核确认 **`0 P0 / 0 P1`** 准予发布（同步统一 `StatusBadge` 为 `待确认` 并修复跨零点单测）。终版验证：`vue-tsc` 0 错、`vitest` **91/91（479/479）**、`test:e2e:types` 0 错、构建首屏 JS **`78,881 / 81,638 B`**、CSS **`16,163 / 80,000 B`**（全量 JS `759,411 B`、CSS `82,628 B`）、R4 `5,001,307 / 6,000,000 B`、纯净库 `57/57` 全站实拍及 18 组拼图 `issues=[] lint=[]`、独享隔离 MySQL 8.4 全量 E2E **60 passed, 2 skipped (1.9m)**。 |
+
+## 8. 全量视听跃升增量验收（P0+P1+P2，2026-12-20）
+
+> 执行依据：[视听跃升方案](plans/2026-12-19-audiovisual-upgrade-goal.md)与 [ADR-015](decisions/ADR-015-audiovisual-spatial-narration-and-r5.md)。零后端改动；正式签核上线 R5 宽声场配乐（R4 封存备份分支）；不关闭 `F-06`（M01）与 `N-03`（真机/读屏/公网宿主）。
+
+| 关联需求 | 增量与证据 |
+| --- | --- |
+| F-03、F-05、F-12、F-14、A-02、N-06 | **P0+P1+P2 全量闭环与独立复审 `PASS`（0 P0 / 0 P1）**：3D 升级 `AgXToneMapping` + 程序化暗房穹顶 PMREM + 玄武岩底座/三足 Contact AO + 反照率与曲率 22K 错金点云 + Blender v5.6 8 张高清对照图版；石板落地离线法线/AO 图与声学反馈；音频上线 **R5 宽声场配乐（`4,984,489 / 6,000,000 B`，`monoCorrelation 0.75–0.78`，折叠损耗 `<= 0.773 dB`）** + VSCO 2 CE/VCSL CC0 真采样 Foley + 实时 3 厅 IR + `-40 LUFS` 独立底噪（窄带峰 `<= 1.55 dB`）+ 16 轨双语 `caption-only` 策展字幕（支持热替换 `.m4a`）+ 合法手势开馆锚点；正式开放 3 档打光、低频微呼吸、桌面海报微循环与首页丁达尔光束、24 等分黄铜微距镜与长文 Scrollytelling。终态实测：`vue-tsc` 0 错、`vitest` **104/104（532/532）**、`test:e2e:types` 0 错、首屏 JS **`80,621 / 81,638 B`**、CSS `16,159 / 80,000 B`、WOFF2 `114,304 B`、R5 立体声门禁与 `audiovisual-assets-budget.mjs` 7 大项全绿、隔离 MySQL E2E **46 passed, 2 skipped** + R5 专项 **6/6 passed**；3 轮实拍与独立复审通过（真人实耳、手机真机、读屏、容器重建与公网保持挂起）。 |
+| F-05、A-02、N-02、N-05、N-06 | **河洛青铜鼎 `v6.0` 几何精度与金属光泽 10 轮自迭代（2026-12-20，待提交）**：按[10 轮计划](plans/2026-12-20-bronze-ding-geometry-metal-10-rounds.md)与 [v6.0 溯源](assets/models/bronze-ding/source/heluo-bronze-ding-v6.0-SOURCE.md)完成 250k 满血网格解放 + 边界锁死拉普拉斯微雕（`67,829` 顶点）、Cycles 2K 真实 AO/曲率烘焙、90%+ 双相古青铜物理 PBR + RNM 显微法线、HDR 穹顶 IBL + `16×` 各向异性 + 2048 柔影 + 展台与拉丝铜环升级；Meshopt 桌面 **`4,128,416 B`**（`-20.8%`）、移动 **`1,407,184 B`**（`76,950` 面）；新增 Flyway `V36`。实测后端 `139/139`、前端 `104/104（532/532）`、首屏 JS **`80,603 / 81,638 B`**、三大预算门禁与 MySQL 实机 E2E 通过（实体手机真机、读屏与公网仍挂起）。 |

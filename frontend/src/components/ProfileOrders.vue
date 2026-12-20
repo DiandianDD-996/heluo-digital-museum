@@ -109,7 +109,11 @@ function formatDeadline(value: string) {
       <div>
         <p class="eyebrow">{{ locale === 'en-US' ? 'STORE LEDGER' : 'STORE LEDGER · 文创账簿' }}</p>
         <h2 id="profile-orders-title">{{ locale === 'en-US' ? 'Store orders' : '订单记录' }}</h2>
-        <p class="profile-record-count">{{ locale === 'en-US' ? `${total} orders` : `共 ${total} 条订单` }}</p>
+        <p class="profile-record-count">
+          {{ loading
+            ? (locale === 'en-US' ? 'Loading…' : '正在读取…')
+            : (locale === 'en-US' ? `${total} orders` : `共 ${total} 条订单`) }}
+        </p>
       </div>
       <button class="profile-record-retry" type="button" :disabled="loading || payingId !== null" @click="load()" :aria-label="locale === 'en-US' ? 'Refresh store orders' : '刷新订单记录'">
         <MuseumIcon name="refresh-left" />

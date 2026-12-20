@@ -10,13 +10,12 @@ describe('ContentDetailView progressive reveal contract', () => {
     expect(source).toContain('transition: transform 160ms linear')
   })
 
-  it('keeps scroll content visible until its trigger actually enters', () => {
+  it('keeps scroll content visible until native observer reveals without static gsap', () => {
     const source = readFileSync('src/views/ContentDetailView.vue', 'utf8')
 
-    expect(source).not.toContain('gsap.set(paragraphs')
-    expect(source).not.toContain('gsap.set(facts')
-    expect(source).not.toContain('gsap.set(related')
-    expect(source).toContain('onEnter: (elements) => gsap.fromTo(elements')
-    expect(source).toContain("clearProps: 'opacity,visibility,transform'")
+    expect(source).not.toContain("from 'gsap'")
+    expect(source).not.toContain('../lib/gsap')
+    expect(source).toContain('IntersectionObserver')
+    expect(source).toContain("el.classList.add('is-revealed')")
   })
 })

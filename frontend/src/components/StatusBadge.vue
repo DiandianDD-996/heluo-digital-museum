@@ -4,7 +4,7 @@ import { computed } from 'vue'
 const props = defineProps<{ status: string }>()
 const labelMap: Record<string, string> = {
   ACTIVE: '启用', DISABLED: '禁用', OPEN: '开放', CLOSED: '关闭', CANCELLED: '已取消',
-  PENDING: '待处理', CONFIRMED: '已确认', COMPLETED: '已完成', PAID: '已支付',
+  PENDING: '待确认', CONFIRMED: '已确认', COMPLETED: '已完成', PAID: '已支付',
   DRAFT: '草稿', PUBLISHED: '已发布', WITHDRAWN: '已撤回', EXPIRED: '已过期',
   PENDING_PAYMENT: '待支付',
 }

@@ -9,12 +9,14 @@ import { useLocale } from '../stores/locale'
 import type { VolumeTier } from '../lib/audioSystem'
 import type { MusicTrack } from '../lib/audioScenes'
 import { MUSIC_CATALOG, MUSIC_TRACK_ORDER } from '../lib/musicCatalog'
+import GlassCheckbox from './GlassCheckbox.vue'
 
 const {
   enabled,
   isAudible,
   isSfxOn,
   isMusicOn,
+  isRoomToneOn,
   isPaused,
   currentTrack,
   manualTrack,
@@ -24,9 +26,11 @@ const {
   enable,
   setSfxEnabled,
   setMusicEnabled,
+  setRoomToneEnabled,
   setVolumeTier,
   setManualTrack,
   resumePlayback,
+  triggerOpeningCeremony,
 } = useAudio()
 const { locale, t } = useLocale()
 
@@ -68,6 +72,7 @@ function togglePanel() {
   }
   if (!enabled.value) {
     enable()
+    void triggerOpeningCeremony?.('control')
   } else if (isPaused?.value) {
     resumePlayback?.()
   }
@@ -163,9 +168,10 @@ onBeforeUnmount(() => {
   >
     <button
       ref="trigger"
-      class="theme-toggle audio-toggle"
+      class="header-utility-btn audio-toggle"
       type="button"
       :aria-label="enabled ? (locale === 'zh-CN' ? '声音设置，当前已开启' : 'Sound settings, currently on') : (locale === 'zh-CN' ? '开启声音' : 'Enable sound')"
+      :title="enabled ? (locale === 'zh-CN' ? '声音设置' : 'Sound settings') : (locale === 'zh-CN' ? '开启声音' : 'Enable sound')"
       :aria-expanded="open"
       :aria-controls="open ? 'audio-control-panel' : undefined"
       @click="togglePanel"
@@ -262,15 +268,29 @@ onBeforeUnmount(() => {
           </div>
         </fieldset>
 
-        <label class="audio-panel__check">
-          <input type="checkbox" :checked="isSfxOn" @change="setSfxEnabled(($event.target as HTMLInputElement).checked)" />
-          <span>{{ copy.sfx }}</span>
-        </label>
+        <GlassCheckbox
+          id="audio-sfx-checkbox"
+          class="audio-panel__check"
+          :model-value="isSfxOn"
+          :label="copy.sfx"
+          @update:model-value="setSfxEnabled"
+        />
 
-        <label class="audio-panel__check">
-          <input type="checkbox" :checked="isMusicOn" @change="setMusicEnabled(($event.target as HTMLInputElement).checked)" />
-          <span>{{ copy.music }}</span>
-        </label>
+        <GlassCheckbox
+          id="audio-music-checkbox"
+          class="audio-panel__check"
+          :model-value="isMusicOn"
+          :label="copy.music"
+          @update:model-value="setMusicEnabled"
+        />
+
+        <GlassCheckbox
+          id="audio-room-tone-checkbox"
+          class="audio-panel__check"
+          :model-value="isRoomToneOn ?? true"
+          :label="copy.roomTone"
+          @update:model-value="setRoomToneEnabled?.($event)"
+        />
 
         <details class="audio-panel__notes">
           <summary>{{ copy.notesTitle }}</summary>

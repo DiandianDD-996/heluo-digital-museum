@@ -30,7 +30,6 @@ defineProps<{
         decoding="async"
         fetchpriority="low"
       />
-      <span class="appointment-venue__scrim" aria-hidden="true"></span>
       <figcaption>{{ conceptLabel }}</figcaption>
     </figure>
 
@@ -72,31 +71,16 @@ defineProps<{
   object-position: center 42%;
 }
 
-.appointment-venue__scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    oklch(10% 0.008 238 / 0.58) 100%
-  );
-  pointer-events: none;
-}
-
 .appointment-venue figcaption {
   position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-3);
-  z-index: 2;
-  padding: 0.25rem 0.65rem;
-  border: 1px solid oklch(96% 0.006 86 / 0.22);
-  border-radius: var(--radius-pill);
-  background: oklch(11% 0.008 238 / 0.48);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: oklch(95% 0.006 86);
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .appointment-venue-info {

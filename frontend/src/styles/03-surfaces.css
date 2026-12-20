@@ -106,7 +106,7 @@
 
   [data-glass-interactive]:disabled {
     cursor: not-allowed;
-    opacity: var(--theme-disabled-opacity);
+    opacity: var(--disabled-opacity);
   }
 
   /* ── Accessibility & Constrained-device Fallbacks ── */
@@ -174,7 +174,8 @@
     [data-glass],
     .surface-paper,
     .surface-subtle,
-    .surface-plinth {
+    .surface-plinth,
+    .surface-vitrine {
       background: Canvas;
       color: CanvasText;
       border-color: CanvasText;

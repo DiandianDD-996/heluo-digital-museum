@@ -100,7 +100,7 @@ export function pushTrailSample(runtime: LightFieldRuntime, x: number, y: number
     x,
     y,
     age: 0,
-    maxAge: runtime.preset === 'luoshui' ? 1140 : runtime.preset === 'kintsugi' ? 860 : 540,
+    maxAge: runtime.preset === 'daylight' ? 1140 : runtime.preset === 'raking' ? 860 : 540,
     speed: Math.min(speed, 1800),
   })
   if (runtime.trail.length > 44) runtime.trail.shift()
@@ -146,9 +146,9 @@ export function stepLightFieldEffects(runtime: LightFieldRuntime, deltaMs: numbe
   }
 
   let motesEnergetic = false
-  if (runtime.preset !== 'celestial' && runtime.motes.length > 0 && (runtime.presence > 0.015 || runtime.ripples.length > 0)) {
+  if (runtime.preset !== 'spotlight' && runtime.motes.length > 0 && (runtime.presence > 0.015 || runtime.ripples.length > 0)) {
     const t = runtime.timeMs * 0.00052
-    const wakeRadius = runtime.preset === 'kintsugi' ? runtime.radius * 1.38 : runtime.radius * 1.15
+    const wakeRadius = runtime.preset === 'raking' ? runtime.radius * 1.38 : runtime.radius * 1.15
     const speedBoost = clamp01(runtime.pointerSpeed / 1000)
     const stepFactor = dt / 16.67
 
@@ -157,7 +157,7 @@ export function stepLightFieldEffects(runtime: LightFieldRuntime, deltaMs: numbe
       const nx = m.x * 0.0038
       const ny = m.y * 0.0038
       const flowAngle = Math.sin(nx + t) * 2.1 + Math.cos(ny - t * 0.9) * 2.1 + m.phase * 0.18
-      const baseSpeed = runtime.preset === 'kintsugi' ? 0.56 : runtime.preset === 'luoshui' ? 0.34 : 0.22
+      const baseSpeed = runtime.preset === 'raking' ? 0.56 : runtime.preset === 'daylight' ? 0.34 : 0.22
 
       m.vx = m.vx * 0.91 + Math.cos(flowAngle) * baseSpeed * 0.16
       m.vy = m.vy * 0.91 + Math.sin(flowAngle) * baseSpeed * 0.16
@@ -174,10 +174,10 @@ export function stepLightFieldEffects(runtime: LightFieldRuntime, deltaMs: numbe
           const swirlY = dx * inv
           const radialX = dx * inv
           const radialY = dy * inv
-          if (runtime.preset === 'kintsugi') {
+          if (runtime.preset === 'raking') {
             m.vx += (swirlX * 0.85 + radialX * 0.52) * force * 1.15
             m.vy += (swirlY * 0.85 + radialY * 0.52) * force * 1.15
-          } else if (runtime.preset === 'luoshui') {
+          } else if (runtime.preset === 'daylight') {
             m.vx += (swirlX * 0.65 + radialX * 0.32) * force * 0.72
             m.vy += (swirlY * 0.65 + radialY * 0.32) * force * 0.72
           } else {
@@ -223,7 +223,7 @@ export function stepLightFieldEffects(runtime: LightFieldRuntime, deltaMs: numbe
 
   const pointerLag = Math.hypot(runtime.pointerX - runtime.smoothX, runtime.pointerY - runtime.smoothY)
   const presenceSettled = Math.abs(presenceTarget - runtime.presence) < 0.012
-  const keepAliveForAmbient = runtime.pointerInside && (runtime.preset === 'kintsugi' || runtime.preset === 'spotlight')
+  const keepAliveForAmbient = runtime.pointerInside && runtime.preset === 'raking'
   return !keepAliveForAmbient
     && presenceSettled
     && pointerLag < 0.6
@@ -557,7 +557,7 @@ function drawCelestial(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime
     }
   }
 
-  drawRipples(ctx, runtime, 'celestial')
+  drawRipples(ctx, runtime, 'spotlight')
   ctx.globalAlpha = 1
 }
 
@@ -773,7 +773,7 @@ function drawLuoshui(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime) 
     }
   }
 
-  drawRipples(ctx, runtime, 'luoshui')
+  drawRipples(ctx, runtime, 'daylight')
 }
 
 /**
@@ -781,7 +781,7 @@ function drawLuoshui(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime) 
  * True museum flashlight: soft atmospheric dim outside beam + bright volumetric spotlight
  * illuminating engraved Heluo compass filigree & sparkling Tyndall gold dust inside.
  */
-function drawSpotlight(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime) {
+export function drawSpotlight(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime) {
   const { dark, variant, width, height, smoothX, smoothY, radius, presence, motes, timeMs } = runtime
   const heading = variant === 'heading'
   const isImage = variant === 'image'
@@ -1042,7 +1042,7 @@ function drawKintsugi(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime)
     ctx.restore()
   }
 
-  drawRipples(ctx, runtime, 'kintsugi')
+  drawRipples(ctx, runtime, 'raking')
   ctx.globalAlpha = 1
 }
 
@@ -1056,7 +1056,7 @@ function drawRipples(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime, 
     const alpha = Math.pow(1 - progress, 1.45) * (dark ? 0.70 : 0.64)
     if (alpha < 0.02) continue
 
-    if (preset === 'luoshui') {
+    if (preset === 'daylight') {
       // Feathered organic silk-water ripple waves (broken doubly-tapered arcs, never harsh full rings)
       const champagneCol: readonly [number, number, number] = dark ? [236, 208, 158] : [198, 154, 78]
       const celadonCol: readonly [number, number, number] = dark ? [220, 202, 172] : [184, 158, 118]
@@ -1099,7 +1099,7 @@ function drawRipples(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime, 
     ctx.arc(rip.x, rip.y, r, 0, TAU)
     ctx.stroke()
 
-    if (preset === 'celestial' || preset === 'kintsugi') {
+    if (preset === 'raking') {
       const r2 = Math.max(8, r * 0.72)
       const alpha2 = alpha * 0.62
       ctx.strokeStyle = `rgba(255, 246, 224, ${alpha2.toFixed(3)})`
@@ -1115,11 +1115,9 @@ function drawRipples(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime, 
 
 export function renderLightField(ctx: CanvasRenderingContext2D, runtime: LightFieldRuntime) {
   ctx.clearRect(0, 0, runtime.width, runtime.height)
-  if (runtime.preset === 'luoshui') {
+  if (runtime.preset === 'daylight') {
     drawLuoshui(ctx, runtime)
-  } else if (runtime.preset === 'spotlight') {
-    drawSpotlight(ctx, runtime)
-  } else if (runtime.preset === 'kintsugi') {
+  } else if (runtime.preset === 'raking') {
     drawKintsugi(ctx, runtime)
   } else {
     drawCelestial(ctx, runtime)

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { gsap } from 'gsap'
 import MuseumIcon from '../components/MuseumIcon.vue'
 import { qualityLabel, type PointCloudQuality } from '../lib/pointCloudQuality'
 import { getCuratorialMaterialProfile } from '../lib/curatorialSwatches'
@@ -12,13 +11,16 @@ import BottomSheet from '../components/BottomSheet.vue'
 import AcousticRuler from '../components/AcousticRuler.vue'
 import { GUIDE_ARTIFACT_SLUG, GUIDE_EXHIBIT_SLUG, STONE_EXHIBIT_SLUG, type GuidePartName } from '../lib/guideTypes'
 import { useLocale } from '../stores/locale'
+import { useTheme } from '../stores/theme'
 import { useAudio } from '../stores/audio'
+import { useLightPreset, type LightPresetId } from '../stores/lightPreset'
 import { guideEnabled, useLuoshengStore } from '../stores/luoshengStore'
-import { createGsapContext, isConstrainedGsapReveal, shouldRunGsapReveal } from '../lib/gsap'
-import { audioSystem } from '../lib/audioSystem'
+import { audioSystem, type NarrationClipId, type NarrationLocale } from '../lib/audioSystem'
 import { requiresManualExhibitActivation, selectExhibitModelSource } from '../lib/exhibitInteraction'
 import { consumeExhibitRuntimeRecovery, reloadExhibitRuntime } from '../lib/exhibitRuntimeRecovery'
 import ExhibitMicroTourBar from '../components/exhibit/ExhibitMicroTourBar.vue'
+import BronzeDingObservationPlates from '../components/exhibit/BronzeDingObservationPlates.vue'
+import LightPresetSwitcher from '../components/LightPresetSwitcher.vue'
 import {
   getExhibitDetailCopy,
   useExhibitTourAndAudio,
@@ -53,8 +55,11 @@ const route = useRoute()
 const LuoshengPreset = guideEnabled
   ? defineAsyncComponent(() => import('../components/LuoshengPreset.vue')) : null
 const { locale } = useLocale()
+const { isDark } = useTheme()
 const audio = useAudio()
+const { preset: lightPreset } = useLightPreset()
 const exhibit = ref<Exhibit | null>(null)
+const NarrationCaptionBar = defineAsyncComponent(() => import('../components/exhibit/NarrationCaptionBar.vue'))
 const loading = ref(true)
 const guideStore = guideEnabled ? useLuoshengStore() : null
 
@@ -86,7 +91,6 @@ const mobileInfoOpen = ref(false)
 const compactToolsOpen = ref(false)
 const compactToolsButton = ref<HTMLButtonElement | null>(null)
 const mobileInfoSnapPoint = ref<'medium' | 'full'>('medium')
-const root = ref<HTMLElement | null>(null)
 const viewerRuntimeRequested = ref(false)
 const viewerRuntimeState = ref<ViewerRuntimeState>('poster')
 const viewerRuntimeError = ref('')
@@ -95,11 +99,24 @@ const preferMobileModel = ref(false)
 const pointCloudLoading = ref(false)
 const pointCloudFailed = ref(false)
 const spatialGuideOpen = ref(false)
+const observationPromptDismissed = ref(false)
+const observationPathState = ref<'idle' | 'exploring' | 'playing' | 'complete' | 'interrupted'>('idle')
+const observationPlates = ref<InstanceType<typeof BronzeDingObservationPlates>>()
+const viewerWrap = ref<HTMLElement>()
 const focusedPart = ref<GuidePartName | null>(null)
-let gsapContext: gsap.Context | undefined
+const viewerAudioEnergy = ref(0)
+const narrationOpen = ref(false)
+const posterImageLoaded = ref(false)
+const posterLoopPlaying = ref(false)
+const posterLoopFailed = ref(false)
+let energyUnsubscribe: (() => void) | null = null
 let modelPreloadLink: HTMLLinkElement | undefined
 let discoveryCued = false
 let awakenCued = false
+
+const STONE_NORMAL_MAP_URL = '/media/exhibits/stone/river-map-stone-normal.webp'
+const STONE_RELIEF_AO_MAP_URL = '/media/exhibits/stone/river-map-stone-relief-ao.webp'
+const BRONZE_POSTER_LOOP_URL = '/media/exhibits/loops/bronze-ding-poster-loop.mp4'
 
 const ThreeExhibitViewer = defineAsyncComponent({
   loader: () => import('../components/ThreeExhibitViewer.vue'),
@@ -123,6 +140,27 @@ const RakingLightViewer = defineAsyncComponent({
 
 const isBronzeDingExhibit = computed(() => exhibit.value?.slug === GUIDE_EXHIBIT_SLUG)
 const isStoneRakingExhibit = computed(() => exhibit.value?.slug === STONE_EXHIBIT_SLUG)
+const canShowDesktopPosterLoop = computed(() => {
+  if (!isBronzeDingExhibit.value || !posterImageLoaded.value || posterLoopFailed.value) return false
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false
+  if (window.innerWidth < 1024) return false
+  if (document.documentElement.dataset.performanceTier !== 'full') return false
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  if (connection?.saveData) return false
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+})
+const exhibitNarrationClipId = computed<NarrationClipId | null>(() => {
+  if (isStoneRakingExhibit.value) return 'stone-raking'
+  if (!isBronzeDingExhibit.value) return null
+  if (tourActive.value) {
+    const part = focusedPart.value ?? currentMicroTourStop.value?.part
+    if (part === 'ear') return 'ding-ear'
+    if (part === 'motif') return 'ding-motif'
+    if (part === 'feet') return 'ding-feet'
+  }
+  return 'ding-discovery'
+})
+const isDarkroomStage = computed(() => isDark.value || isStoneRakingExhibit.value || displayMode.value === 'points')
 const materialProfile = computed(() => getCuratorialMaterialProfile(exhibit.value?.slug ?? exhibit.value?.artifact?.slug))
 const siblingExhibit = computed(() => {
   if (!exhibit.value) return null
@@ -145,6 +183,20 @@ const siblingExhibit = computed(() => {
   return null
 })
 const copy = computed(() => getExhibitDetailCopy(locale.value, isStoneRakingExhibit.value))
+const observationStatusCopy = computed(() => ({
+  playing: copy.value.observationPlaying,
+  complete: copy.value.observationComplete,
+  interrupted: copy.value.observationInterrupted,
+  idle: copy.value.observationQuestion,
+  exploring: copy.value.observationExplore,
+})[observationPathState.value])
+const observationAction = computed(() => ({
+  idle: copy.value.observationStart,
+  exploring: copy.value.observationPlay,
+  playing: copy.value.observationStop,
+  complete: copy.value.observationReplay,
+  interrupted: copy.value.observationPlay,
+})[observationPathState.value])
 
 const displayTitle = computed(() => {
   if (!exhibit.value) return copy.value.title
@@ -214,17 +266,6 @@ const formattedModelSize = computed(() => {
   if (!bytes || bytes <= 0) return ''
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(2)} MB` : `${Math.ceil(bytes / 1024)} KB`
 })
-function revealExhibitShell() {
-  if (!shouldRunGsapReveal() || !root.value || !exhibit.value) return
-  gsapContext?.revert()
-  gsapContext = createGsapContext(root.value, () => {
-    const constrained = isConstrainedGsapReveal()
-    const timeline = gsap.timeline({ defaults: { ease: 'power3.out' } })
-    timeline
-      .from('[data-motion="scene-label"]', { autoAlpha: 0, y: constrained ? 0 : -8, duration: 0.28, clearProps: 'transform' }, 0)
-      .from('[data-motion="exhibit-dock"]', { autoAlpha: 0, y: constrained ? 6 : 18, duration: 0.36, clearProps: 'transform' }, 0.12)
-  })
-}
 
 let detailRequestId = 0
 function clearModelPreload() {
@@ -248,13 +289,28 @@ function preloadActiveModel() {
   modelPreloadLink = link
 }
 
+function teardownEnergySubscription() {
+  energyUnsubscribe?.()
+  energyUnsubscribe = null
+  viewerAudioEnergy.value = 0
+}
+
 function resetViewerRuntime() {
   clearModelPreload()
+  teardownEnergySubscription()
+  audioSystem.setSpatialListener(null)
+  audio.stopNarration()
+  narrationOpen.value = false
+  posterImageLoaded.value = false
+  posterLoopPlaying.value = false
+  posterLoopFailed.value = false
   closeGuidedTour(true)
   spatialGuideOpen.value = false
   focusedPart.value = null
   discoveryCued = false
   awakenCued = false
+  observationPromptDismissed.value = false
+  observationPathState.value = 'idle'
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
   const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
   const manualActivation = requiresManualExhibitActivation({
@@ -267,7 +323,8 @@ function resetViewerRuntime() {
   const hasQueuedViewerAction = Boolean(
     guideStore?.pendingViewerAction && guideStore.pendingViewerAction.exhibitSlug === String(route.params.slug),
   )
-  viewerRuntimeRequested.value = consumeExhibitRuntimeRecovery() || !manualActivation || hasQueuedViewerAction
+  const fromCuratedDetail = route.params.slug === GUIDE_EXHIBIT_SLUG && Boolean(route.query?.focus)
+  viewerRuntimeRequested.value = consumeExhibitRuntimeRecovery() || (!manualActivation && !fromCuratedDetail) || hasQueuedViewerAction
   viewerRuntimeState.value = viewerRuntimeRequested.value ? 'activating' : 'poster'
   viewerRuntimeError.value = ''
   viewerKey.value += 1
@@ -297,11 +354,23 @@ function activateViewer() {
   if (!awakenCued) {
     awakenCued = true
     void audioSystem.playInteraction('awaken-bronze', { volume: 0.24 })
+    void audio.triggerOpeningCeremony('enter-3d')
   }
 }
 
 function handleViewerState(state: ViewerRuntimeState) {
   viewerRuntimeState.value = state
+  if (state === 'error') observationPathState.value = 'idle'
+  if (state === 'ready' && isBronzeDingExhibit.value) {
+    if (!energyUnsubscribe) {
+      energyUnsubscribe = audioSystem.subscribeLowBandEnergy((sample) => {
+        viewerAudioEnergy.value = sample.active ? sample.lowBand : 0
+      })
+    }
+  } else {
+    teardownEnergySubscription()
+    audioSystem.setSpatialListener(null)
+  }
   if (state === 'ready' && !discoveryCued) {
     discoveryCued = true
     void audioSystem.playNarrative('discovery', { volume: 0.26 })
@@ -309,6 +378,66 @@ function handleViewerState(state: ViewerRuntimeState) {
   }
   if (state === 'ready' || state === 'error') clearModelPreload()
   if (state !== 'error') viewerRuntimeError.value = ''
+}
+
+function handleObservationKeyframe(payload: { id: 'side' | 'reveal' | 'back'; index: 0 | 1 | 2 }) {
+  const panTable = [-0.22, 0, 0.22] as const
+  const rippleTable = [0.28, 0.5, 0.72] as const
+  void audioSystem.playSpatialCue('observation-chime', {
+    volume: 0.24,
+    panOffset: panTable[payload.index] ?? 0,
+  })
+  acousticRulerRef.value?.triggerRipple(rippleTable[payload.index] ?? 0.5, 0.85)
+}
+
+function handleSpatialTelemetry(payload: { azimuthRad: number; distanceNorm: number; angularSpeed: number }) {
+  audioSystem.setSpatialListener(payload)
+}
+
+type OpticalFeedbackPayload =
+  | { kind: 'regime-cross'; regime: 'grazing' | 'overhead'; azimuthDeg: number; elevationDeg: number }
+  | { kind: 'compass-detent'; azimuthDeg: number; elevationDeg: number }
+  | { kind: 'loupe-toggle'; open: boolean }
+  | { kind: 'rubbing-toggle'; rubbing: boolean }
+
+function handleOpticalFeedback(payload: OpticalFeedbackPayload) {
+  if (payload.kind === 'regime-cross' || payload.kind === 'compass-detent') {
+    const rad = (payload.azimuthDeg * Math.PI) / 180
+    const panOffset = Math.sin(rad) * 0.28
+    void audioSystem.playSpatialCue('raking-tick', {
+      volume: payload.kind === 'regime-cross' ? 0.2 : 0.14,
+      panOffset,
+    })
+    acousticRulerRef.value?.triggerRipple(0.5 + Math.sin(rad) * 0.26, payload.kind === 'regime-cross' ? 0.62 : 0.42)
+    return
+  }
+  if (payload.kind === 'loupe-toggle') {
+    void audioSystem.playSpatialCue('loupe-latch', { volume: 0.22 })
+    acousticRulerRef.value?.triggerRipple(0.62, 0.65)
+    return
+  }
+  if (payload.kind === 'rubbing-toggle') {
+    void audioSystem.playSpatialCue('rubbing-brush', { volume: 0.24 })
+    acousticRulerRef.value?.triggerRipple(0.38, 0.72)
+  }
+}
+
+function handleLightPresetSelect(preset: LightPresetId) {
+  viewer.value?.setLightPreset?.(preset)
+  acousticRulerRef.value?.triggerRipple(0.5, 0.55)
+}
+
+async function toggleExhibitNarration() {
+  const clipId = exhibitNarrationClipId.value
+  if (!clipId) return
+  if (narrationOpen.value) {
+    narrationOpen.value = false
+    audio.stopNarration()
+    return
+  }
+  narrationOpen.value = true
+  const narrationLocale: NarrationLocale = locale.value === 'en-US' ? 'en-US' : 'zh-CN'
+  await audio.playNarration(clipId, narrationLocale)
 }
 
 function handlePointCloudState(state: 'idle' | 'loading' | 'ready' | 'error') {
@@ -326,7 +455,6 @@ async function load() {
     error.value = ''
     loading.value = false
     await nextTick()
-    revealExhibitShell()
     return
   }
   loading.value = true
@@ -341,7 +469,6 @@ async function load() {
     if (requestId !== detailRequestId) return
     loading.value = false
     await nextTick()
-    revealExhibitShell()
   }
   if (requestId === detailRequestId && exhibit.value === null) loading.value = false
 }
@@ -367,6 +494,8 @@ const {
   loading,
   exhibit,
   isBronzeDingExhibit,
+  isStoneRakingExhibit,
+  isDarkTheme: isDark,
   viewer,
   viewerRuntimeState,
   viewerInteractive,
@@ -394,6 +523,48 @@ function selectMode(mode: 'solid' | 'points') {
 
 function togglePointCloud() { selectMode(displayMode.value === 'points' ? 'solid' : 'points') }
 function chooseView(view: ViewName) { if (!viewerInteractive.value) return; interruptGuidedTour(); focusedPart.value = null; activeView.value = view; viewer.value?.setView(view, { animated: true }) }
+function chooseObservationView(view: 'side' | 'back', fromPlate = false) {
+  if (!viewerInteractive.value) return
+  interruptGuidedTour()
+  focusedPart.value = null
+  if (view === 'side') {
+    observationPathState.value = 'exploring'
+    spatialGuideOpen.value = false
+  }
+  activeView.value = view === 'side' ? 'left' : 'back'
+  viewer.value?.setObservationView(view)
+  if (fromPlate) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    focusViewer()
+  }
+}
+function focusViewer() {
+  viewerWrap.value?.querySelector<HTMLElement>('.three-canvas')?.focus({ preventScroll: true })
+}
+function onObservationDirection(direction: 'side' | 'back' | null) {
+  if (tourActive.value || observationPromptDismissed.value || observationPathState.value === 'idle' || observationPathState.value === 'playing') return
+  if (direction === 'back') observationPathState.value = 'complete'
+  else if (observationPathState.value === 'complete') observationPathState.value = 'exploring'
+}
+function startObservationPath() {
+  if (!viewerInteractive.value || !isBronzeDingExhibit.value) return
+  interruptGuidedTour()
+  if (observationPathState.value === 'idle') return chooseObservationView('side')
+  if (observationPathState.value === 'playing') viewer.value?.cancelObservationPath()
+  else viewer.value?.playObservationPath()
+}
+function handleObservationPathState(state: 'playing' | 'complete' | 'interrupted') {
+  observationPathState.value = state
+}
+function dismissObservationPrompt() {
+  viewer.value?.cancelObservationPath()
+  observationPromptDismissed.value = true
+  focusViewer()
+}
+function handleViewerInteraction() {
+  if (observationPathState.value === 'playing') observationPathState.value = 'interrupted'
+  interruptGuidedTour()
+}
 function rotateViewer() { if (!viewerInteractive.value) return; interruptGuidedTour(); viewer.value?.rotate() }
 function zoomInViewer() { if (!viewerInteractive.value) return; interruptGuidedTour(); viewer.value?.zoomIn() }
 function zoomOutViewer() { if (!viewerInteractive.value) return; interruptGuidedTour(); viewer.value?.zoomOut() }
@@ -410,10 +581,31 @@ function closeCompactTools(event: KeyboardEvent) {
   compactToolsOpen.value = false
   compactToolsButton.value?.focus()
 }
+watch(isDarkroomStage, (darkroom) => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.exhibitDarkroom = darkroom ? 'true' : 'false'
+  }
+}, { immediate: true })
+
+watch(exhibitNarrationClipId, (nextClip, prevClip) => {
+  if (!narrationOpen.value || !nextClip || nextClip === prevClip) return
+  if (audio.narration.value.state === 'playing'
+    || audio.narration.value.state === 'caption-only'
+    || audio.narration.value.state === 'paused') {
+    const narrationLocale: NarrationLocale = locale.value === 'en-US' ? 'en-US' : 'zh-CN'
+    void audio.playNarration(nextClip, narrationLocale)
+  }
+})
+
 onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') {
+    delete document.documentElement.dataset.exhibitDarkroom
+  }
   clearGuidedTour()
+  teardownEnergySubscription()
+  audioSystem.setSpatialListener(null)
   audioSystem.setSpaceAcoustic('default')
-  gsapContext?.revert()
+  audio.stopNarration()
   clearModelPreload()
 })
 </script>
@@ -426,8 +618,20 @@ onBeforeUnmount(() => {
     <RouterLink class="fluid-button fluid-button--secondary" to="/exhibits">{{ copy.backGallery }}</RouterLink>
   </section>
 
-  <section v-else-if="exhibit" ref="root" class="immersive-exhibit" data-motion-page="exhibit-detail">
-    <section class="exhibit-scene" :class="{ 'is-tools-open': compactToolsOpen, 'is-viewer-ready': viewerInteractive, 'is-tour-active': tourActive }" :data-display-mode="displayMode" @keydown.esc="closeCompactTools">
+  <section v-else-if="exhibit" class="immersive-exhibit" data-motion-page="exhibit-detail">
+    <section
+      class="exhibit-scene"
+      :class="{
+        'exhibit-scene--raking': isStoneRakingExhibit,
+        'is-light-gallery': !isDarkroomStage,
+        'is-tools-open': compactToolsOpen,
+        'is-viewer-ready': viewerInteractive,
+        'is-tour-active': tourActive,
+      }"
+      :data-display-mode="displayMode"
+      :data-darkroom="isDarkroomStage ? 'true' : 'false'"
+      @keydown.esc="closeCompactTools"
+    >
       <!-- Module 1: Frameless Top Floating Bar -->
       <header class="darkroom-topbar" data-motion="scene-label">
         <div class="darkroom-topbar__left">
@@ -475,6 +679,17 @@ onBeforeUnmount(() => {
             <span>{{ copy.microTourBtn }}</span>
           </button>
           <button
+            v-if="exhibitNarrationClipId && viewerRuntimeState === 'ready'"
+            class="darkroom-spatial-toggle"
+            :class="{ 'is-active': narrationOpen }"
+            data-testid="toggle-narration-guide"
+            type="button"
+            :aria-pressed="narrationOpen"
+            @click="toggleExhibitNarration"
+          >
+            <span>{{ copy.curatorialGuideBtn }}</span>
+          </button>
+          <button
             class="darkroom-drawer-toggle"
             type="button"
             :aria-expanded="desktopDrawerOpen"
@@ -503,7 +718,7 @@ onBeforeUnmount(() => {
         <div
           v-if="showDarkroomInvite"
           class="darkroom-invite"
-          data-glass="dark"
+          :data-glass="isDarkroomStage ? 'dark' : 'light'"
           data-testid="darkroom-audio-invite"
           role="region"
           :aria-label="darkroomInviteCopy.text"
@@ -531,18 +746,22 @@ onBeforeUnmount(() => {
       </Transition>
 
       <!-- Full-bleed Studio Darkroom 3D / Optical Stage -->
-      <div class="exhibit-viewer-wrap" :data-viewer-state="viewerRuntimeState">
+      <div ref="viewerWrap" class="exhibit-viewer-wrap" :data-viewer-state="viewerRuntimeState">
         <RakingLightViewer
           v-if="viewerRuntimeRequested && isStoneRakingExhibit && activeModel"
           :key="`raking-${viewerKey}`"
           ref="viewer"
           :image-url="activeModel.url"
+          :normal-map-url="STONE_NORMAL_MAP_URL"
+          :relief-ao-map-url="STONE_RELIEF_AO_MAP_URL"
+          :light-preset="lightPreset"
           :alt="displayTitle"
           initial-mode="solid"
           @mode-change="displayMode = $event"
           @view-change="activeView = $event"
           @part-focus="handlePartFocus"
           @user-interact="interruptGuidedTour"
+          @optical-feedback="handleOpticalFeedback"
           @quality-change="renderQuality = $event"
           @state-change="handleViewerState"
           @point-cloud-state="handlePointCloudState"
@@ -558,15 +777,57 @@ onBeforeUnmount(() => {
           :show-spatial-guide="spatialGuideOpen && !tourActive"
           :tour-focus-mode="tourActive"
           :active-part="focusedPart"
+          :light-preset="lightPreset"
+          :audio-energy="viewerAudioEnergy"
           initial-mode="solid"
           @mode-change="displayMode = $event"
           @view-change="activeView = $event"
           @part-focus="handlePartFocus"
-          @user-interact="interruptGuidedTour"
+          @user-interact="handleViewerInteraction"
+          @observation-path-state="handleObservationPathState"
+          @observation-direction="onObservationDirection"
+          @observation-keyframe="handleObservationKeyframe"
+          @spatial-telemetry="handleSpatialTelemetry"
           @quality-change="renderQuality = $event"
           @state-change="handleViewerState"
           @point-cloud-state="handlePointCloudState"
         />
+
+        <div
+          v-if="viewerInteractive && !desktopDrawerOpen"
+          class="exhibit-light-presets"
+        >
+          <LightPresetSwitcher
+            variant="inline"
+            :darkroom="isDarkroomStage"
+            @select="handleLightPresetSelect"
+          />
+        </div>
+
+        <aside
+          v-if="isBronzeDingExhibit && viewerRuntimeState === 'ready' && !observationPromptDismissed && !tourActive"
+          class="bronze-observation-invite"
+          data-testid="bronze-observation-invite"
+          :aria-label="copy.observationQuestion"
+        >
+          <p class="bronze-observation-invite__status" role="status" aria-atomic="true">{{ observationStatusCopy }}</p>
+          <div class="bronze-observation-invite__actions">
+            <button
+              type="button"
+              class="bronze-observation-invite__start"
+              data-testid="start-observation-path"
+              @click="startObservationPath"
+            >
+              {{ observationAction }}
+            </button>
+            <template v-if="observationPathState !== 'idle'">
+              <button type="button" @click="chooseObservationView('side')">{{ copy.observationSide }}</button>
+              <button type="button" @click="chooseObservationView('back')">{{ copy.observationBack }}</button>
+            </template>
+            <button type="button" data-testid="compare-observation" @click="viewer?.cancelObservationPath(); observationPlates?.focusHeading()">{{ copy.observationCompare }}</button>
+            <button type="button" class="bronze-observation-invite__close" :aria-label="copy.observationDismiss" :title="copy.observationDismiss" @click="dismissObservationPrompt"><MuseumIcon name="close" /></button>
+          </div>
+        </aside>
 
         <!-- Poster / Activation State -->
         <div
@@ -577,9 +838,26 @@ onBeforeUnmount(() => {
             <img
               :src="exhibit.coverImageUrl"
               :alt="displayTitle"
+              :class="{ 'is-replaced-by-loop': posterLoopPlaying }"
               :style="artifactPlateTransitionStyle(exhibit.artifact.slug)"
               decoding="async"
               fetchpriority="high"
+              @load="posterImageLoaded = true"
+            />
+            <video
+              v-if="canShowDesktopPosterLoop"
+              class="viewer-poster-loop"
+              :class="{ 'is-playing': posterLoopPlaying }"
+              data-testid="bronze-poster-loop"
+              :src="BRONZE_POSTER_LOOP_URL"
+              autoplay
+              muted
+              playsinline
+              loop
+              preload="none"
+              aria-hidden="true"
+              @playing="posterLoopPlaying = true"
+              @error="posterLoopFailed = true; posterLoopPlaying = false"
             />
             <div class="viewer-poster-copy">
               <span class="viewer-poster-badge font-mono">{{ headerBadge }}</span>
@@ -619,11 +897,21 @@ onBeforeUnmount(() => {
         @close="closeGuidedTour"
       />
 
+      <!-- Curatorial Narration & Synchronized Caption Bar -->
+      <NarrationCaptionBar
+        v-if="exhibitNarrationClipId && narrationOpen && viewerRuntimeState === 'ready'"
+        :clip-id="exhibitNarrationClipId"
+        variant="floating"
+        :darkroom="isDarkroomStage"
+        :open="narrationOpen"
+        @close="narrationOpen = false"
+      />
+
       <!-- Module 3: Collapsible Right Specimen Plaque Drawer (Desktop) -->
       <aside
         class="exhibit-panel exhibit-panel-desktop"
         :class="{ 'is-open': desktopDrawerOpen }"
-        data-glass="dark"
+        :data-glass="isDarkroomStage ? 'dark' : 'light'"
         data-motion="exhibit-panel"
         :aria-hidden="!desktopDrawerOpen"
       >
@@ -652,14 +940,12 @@ onBeforeUnmount(() => {
         >
           <div class="curatorial-material-block__head">
             <span>{{ locale === 'en-US' ? 'MINERAL PALETTE' : '器物矿物色谱' }}</span>
-            <span class="font-mono">OKLCH</span>
           </div>
           <ul class="mineral-swatch-row">
             <li v-for="swatch in materialProfile.swatches" :key="swatch.nameEn" class="mineral-swatch-item">
               <span class="mineral-swatch-dot" :style="{ background: swatch.oklch }" aria-hidden="true"></span>
               <span class="mineral-swatch-meta">
                 <strong>{{ locale === 'en-US' ? swatch.nameEn : swatch.nameZh }}</strong>
-                <code>{{ swatch.oklch }}</code>
               </span>
             </li>
           </ul>
@@ -711,7 +997,7 @@ onBeforeUnmount(() => {
 
       <!-- Module 2: Centered Floating Pill Dock -->
       <InlineStatus v-if="pointCloudFailed" kind="error" :message="copy.pointCloudFailed" class="exhibit-point-cloud-status" />
-      <section class="exhibit-dock" data-glass="dark" data-motion="exhibit-dock">
+      <section class="exhibit-dock" :data-glass="isDarkroomStage ? 'dark' : 'light'" data-motion="exhibit-dock">
         <div class="dock-section" data-motion="dock-section">
           <div
             class="dock-mode-switch"
@@ -736,10 +1022,11 @@ onBeforeUnmount(() => {
               :aria-label="displayMode === 'points' ? copy.pointsOn : copy.pointCloudMode"
               :aria-pressed="displayMode === 'points'"
               :aria-busy="pointCloudLoading"
+              :title="!isStoneRakingExhibit && renderQuality === 'fallback' ? (locale === 'en-US' ? 'Point cloud paused on constrained frame rate' : '当前设备帧率较低，已维持实体模型稳定视图') : undefined"
               :disabled="!viewerInteractive || pointCloudLoading || (!isStoneRakingExhibit && renderQuality === 'fallback')"
               @click="selectMode('points')"
             >
-              <MuseumIcon name="connection" />
+              <MuseumIcon :name="pointCloudLoading ? 'loading' : 'connection'" :class="{ 'is-spinning': pointCloudLoading }" />
               <span>{{ pointCloudLoading ? copy.pointCloudBusy : displayMode === 'points' ? copy.pointsOn : copy.pointCloudMode }}</span>
             </button>
           </div>
@@ -793,11 +1080,22 @@ onBeforeUnmount(() => {
           ref="acousticRulerRef"
           variant="darkroom"
           :visual-mode="displayMode"
+          :light-gallery="!isDarkroomStage"
           :show-placard="false"
           :default-track="exhibit.slug === 'heluo-bronze-ding-3d' ? 'bronze' : 'reading'"
         />
       </div>
     </section>
+
+    <BronzeDingObservationPlates
+      v-if="isBronzeDingExhibit && exhibit"
+      ref="observationPlates"
+      :interactive="viewerInteractive"
+      :slug="exhibit.slug"
+      :title="exhibit.title"
+      :title-en="exhibit.titleEn"
+      @view-select="chooseObservationView($event, true)"
+    />
 
     <LuoshengPreset
       v-if="LuoshengPreset && exhibit.slug === GUIDE_EXHIBIT_SLUG && exhibit.artifact.slug === GUIDE_ARTIFACT_SLUG"
@@ -823,14 +1121,12 @@ onBeforeUnmount(() => {
         <section v-if="materialProfile" class="curatorial-material-block">
           <div class="curatorial-material-block__head">
             <span>{{ locale === 'en-US' ? 'MINERAL PALETTE' : '器物矿物色谱' }}</span>
-            <span class="font-mono">OKLCH</span>
           </div>
           <ul class="mineral-swatch-row">
             <li v-for="swatch in materialProfile.swatches" :key="swatch.nameEn" class="mineral-swatch-item">
               <span class="mineral-swatch-dot" :style="{ background: swatch.oklch }" aria-hidden="true"></span>
               <span class="mineral-swatch-meta">
                 <strong>{{ locale === 'en-US' ? swatch.nameEn : swatch.nameZh }}</strong>
-                <code>{{ swatch.oklch }}</code>
               </span>
             </li>
           </ul>
@@ -842,8 +1138,22 @@ onBeforeUnmount(() => {
         </section>
         <div class="mobile-mode-switch" role="group" :aria-label="copy.renderMode">
           <button type="button" :class="{ active: displayMode === 'solid' }" :aria-pressed="displayMode === 'solid'" :disabled="!viewerInteractive" @click="selectMode('solid')">{{ copy.solid }}</button>
-          <button type="button" :class="{ active: displayMode === 'points' }" :aria-pressed="displayMode === 'points'" :aria-busy="pointCloudLoading" :disabled="!viewerInteractive || pointCloudLoading || (!isStoneRakingExhibit && renderQuality === 'fallback')" @click="selectMode('points')">{{ pointCloudLoading ? copy.pointCloudBusy : copy.points }}</button>
+          <button type="button" :class="{ active: displayMode === 'points' }" :aria-pressed="displayMode === 'points'" :aria-busy="pointCloudLoading" :title="!isStoneRakingExhibit && renderQuality === 'fallback' ? (locale === 'en-US' ? 'Point cloud paused on constrained frame rate' : '当前设备帧率较低，已维持实体模型稳定视图') : undefined" :disabled="!viewerInteractive || pointCloudLoading || (!isStoneRakingExhibit && renderQuality === 'fallback')" @click="selectMode('points')">{{ pointCloudLoading ? copy.pointCloudBusy : copy.points }}</button>
         </div>
+        <div v-if="viewerInteractive" class="mobile-light-presets">
+          <p class="mobile-light-presets__label">{{ copy.lightPresetTitle }}</p>
+          <LightPresetSwitcher
+            variant="inline"
+            :darkroom="false"
+            @select="handleLightPresetSelect"
+          />
+        </div>
+        <NarrationCaptionBar
+          v-if="exhibitNarrationClipId && viewerInteractive"
+          :clip-id="exhibitNarrationClipId"
+          variant="inline"
+          :darkroom="false"
+        />
         <p v-if="pointCloudFailed" class="point-cloud-error" role="status">{{ copy.pointCloudFailed }}</p>
         <div class="exhibit-panel-actions">
           <RouterLink class="fluid-button fluid-button--primary fluid-button--block" :to="`/artifacts/${exhibit.artifact.slug}`">{{ copy.artifact }} →</RouterLink>

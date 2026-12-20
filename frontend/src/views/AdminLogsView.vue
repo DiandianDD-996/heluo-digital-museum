@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
           <span>目标对象</span>
         </div>
 
-        <article v-for="item in items" :key="item.id" data-glass="compact">
+        <article v-for="item in items" :key="item.id">
           <div class="admin-table-cell">
             <span class="font-mono">{{ formatTime(item.createdAt) }}</span>
           </div>

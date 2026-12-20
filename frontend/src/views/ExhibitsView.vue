@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { gsap } from 'gsap'
 import { apiGet } from '../lib/api'
 import { readPrefetchCache, writePrefetchCache } from '../lib/prefetch'
 import { mediaSizes, mediaSrcset } from '../lib/responsiveMedia'
-import { createGsapContext, isConstrainedGsapReveal, shouldRunGsapReveal } from '../lib/gsap'
 import { audioSystem } from '../lib/audioSystem'
 import InlineStatus from '../components/InlineStatus.vue'
 import LoadingSkeleton from '../components/LoadingSkeleton.vue'
@@ -32,7 +30,6 @@ const items = ref<ExhibitCard[]>([])
 const loading = ref(true)
 const error = ref('')
 const root = ref<HTMLElement | null>(null)
-let gsapContext: gsap.Context | undefined
 let discoveryCued = false
 const { locale } = useLocale()
 
@@ -86,6 +83,15 @@ const englishArtifactTitles: Record<string, string> = {
   'river-map-pattern-stone': 'River-Map Pattern Stone (Concept Exhibit)',
 }
 
+const splitExhibitTitle = (title: string) => {
+  const index = title.indexOf('·')
+  if (index === -1) return { head: title.trim(), tail: '' }
+  return {
+    head: title.slice(0, index).trim(),
+    tail: title.slice(index + 1).trim(),
+  }
+}
+
 const displayItem = (item: ExhibitCard) => {
   if (locale.value === 'en-US') {
     const title = item.titleEn?.trim() || (item.slug === 'heluo-bronze-ding-3d' ? englishExhibit.title : item.title)
@@ -121,22 +127,10 @@ const coverFor = (item: ExhibitCard) => {
 
 const isFeatureShowcase = computed(() => items.value.length > 0 && items.value.length <= 2)
 
-function revealExhibits(instant = false) {
-  if (instant || !shouldRunGsapReveal() || !root.value || items.value.length === 0) return
-  gsapContext?.revert()
-  gsapContext = createGsapContext(root.value, () => {
-    if (!discoveryCued) {
-      discoveryCued = true
-      void audioSystem.playNarrative('discovery', { volume: 0.24 })
-    }
-    const cards = gsap.utils.toArray<HTMLElement>('[data-motion="item"]', root.value).slice(0, 12)
-    if (!cards.length) return
-    const constrained = isConstrainedGsapReveal()
-    const timeline = gsap.timeline({ defaults: { ease: 'power3.out' } })
-    timeline
-      .from('[data-motion="archive-copy"] > *', { autoAlpha: 0, y: constrained ? 4 : 8, duration: constrained ? 0.14 : 0.2, stagger: 0.03, clearProps: 'transform' }, 0)
-      .from(cards, { autoAlpha: 0, y: constrained ? 5 : 10, duration: constrained ? 0.14 : 0.22, stagger: 0.04, clearProps: 'transform' }, 0.04)
-  })
+function revealExhibits() {
+  if (!root.value || items.value.length === 0 || discoveryCued) return
+  discoveryCued = true
+  void audioSystem.playNarrative('discovery', { volume: 0.24 })
 }
 
 async function loadExhibits() {
@@ -159,8 +153,7 @@ async function loadExhibits() {
     }
   } finally {
     loading.value = false
-    await nextTick()
-    revealExhibits(Boolean(cached))
+    revealExhibits()
   }
 }
 
@@ -171,7 +164,6 @@ function openExhibit() {
 onMounted(loadExhibits)
 onBeforeUnmount(() => {
   discoveryCued = false
-  gsapContext?.revert()
 })
 </script>
 
@@ -183,12 +175,6 @@ onBeforeUnmount(() => {
         <p class="eyebrow">{{ copy.eyebrow }}</p>
         <h1>{{ copy.title }}</h1>
         <p class="exhibits-intro__lead">{{ copy.intro }}</p>
-      </div>
-      <div class="exhibit-stats" data-motion="archive-stats">
-        <span class="exhibit-stats__label">{{ copy.interaction }}</span>
-        <div class="exhibit-stats__tags">
-          <span v-for="tag in copy.headerSpecs" :key="tag">{{ tag }}</span>
-        </div>
       </div>
     </section>
 
@@ -240,7 +226,12 @@ onBeforeUnmount(() => {
 
         <div class="exhibit-showcase__body" data-motion="card-copy">
           <p class="eyebrow">{{ copy.related }} · {{ displayItem(item).artifactTitle }}</p>
-          <h2>{{ displayItem(item).title }}</h2>
+          <h2>
+            <span>{{ splitExhibitTitle(displayItem(item).title).head }}</span>
+            <span v-if="splitExhibitTitle(displayItem(item).title).tail" class="exhibit-showcase__title-tail">
+              <i aria-hidden="true">·</i> {{ splitExhibitTitle(displayItem(item).title).tail }}
+            </span>
+          </h2>
           <p class="exhibit-showcase__summary">{{ displayItem(item).summary }}</p>
 
           <ul class="exhibit-showcase__features" aria-label="交互特性">
@@ -358,7 +349,7 @@ onBeforeUnmount(() => {
 
 .exhibit-showcase {
   display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface-elevated);
@@ -462,9 +453,27 @@ onBeforeUnmount(() => {
 }
 
 .exhibit-showcase__body h2 {
-  font-size: clamp(1.75rem, 2.8vw, 2.35rem);
-  line-height: 1.24;
+  font-size: clamp(1.26rem, 1.78vw, 1.62rem);
+  line-height: 1.32;
   color: var(--ink-primary);
+  text-wrap: balance;
+}
+
+.exhibit-showcase__title-tail {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.exhibit-showcase__title-tail i {
+  font-style: normal;
+  color: var(--accent-bronze);
+  margin-inline: 0.15em 0.25em;
+}
+
+@media (max-width: 420px) {
+  .exhibit-showcase__title-tail {
+    white-space: normal;
+  }
 }
 
 .exhibit-showcase__summary {

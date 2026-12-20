@@ -8,7 +8,6 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     overflow-x: clip;
-    scroll-behavior: smooth;
     background-color: var(--surface-canvas);
     color: var(--ink-secondary);
   }
@@ -73,10 +72,13 @@
     overflow-wrap: anywhere;
   }
 
-  /* Tabular numerals for dates, prices, counts, ticket IDs */
-  .font-mono,
-  .tabular-nums {
+  /* Monospace & tabular numerals for dates, prices, counts, ticket IDs */
+  .font-mono {
     font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 
@@ -160,7 +162,7 @@
   :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
     min-height: var(--control-min);
     padding: 0.625rem 0.875rem;
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
     background: var(--surface-elevated);
     color: var(--ink-primary);
@@ -169,6 +171,12 @@
     transition: border-color var(--duration-ui) var(--ease-curatorial),
                 background-color var(--duration-ui) var(--ease-curatorial),
                 box-shadow var(--duration-ui) var(--ease-curatorial);
+  }
+
+  @media (max-width: 760px) {
+    :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(:disabled), textarea:not(:disabled), select:not(:disabled)) {
+      font-size: max(16px, 1rem);
+    }
   }
 
   :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select)::placeholder {
@@ -186,7 +194,7 @@
   }
 
   :where(input, textarea, select):disabled {
-    opacity: var(--theme-disabled-opacity);
+    opacity: var(--disabled-opacity);
     cursor: not-allowed;
   }
 

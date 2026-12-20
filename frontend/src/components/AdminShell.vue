@@ -285,10 +285,24 @@ onBeforeUnmount(() => {
         </div>
       </nav>
 
-      <RouterLink class="admin-sidebar__exit" to="/" :title="collapsed ? '返回博物馆前台' : undefined">
-        <span aria-hidden="true">←</span>
-        <span v-show="!collapsed">返回博物馆前台</span>
-      </RouterLink>
+      <div class="admin-sidebar__footer">
+        <button
+          class="admin-sidebar__theme"
+          type="button"
+          :aria-label="isDark ? '切换到浅色模式' : '切换到深色模式'"
+          :aria-pressed="isDark"
+          :title="collapsed ? (isDark ? '切换到浅色模式' : '切换到深色模式') : undefined"
+          @click="toggle"
+        >
+          <svg v-if="isDark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42" /></svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8 8 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z" /></svg>
+          <span v-show="!collapsed">{{ isDark ? '浅色主题' : '深色主题' }}</span>
+        </button>
+        <RouterLink class="admin-sidebar__exit" to="/" :title="collapsed ? '返回博物馆前台' : undefined">
+          <span aria-hidden="true">←</span>
+          <span v-show="!collapsed">返回博物馆前台</span>
+        </RouterLink>
+      </div>
     </aside>
 
     <section class="admin-main">
@@ -299,25 +313,12 @@ onBeforeUnmount(() => {
         <i></i>
         <b>{{ currentBreadcrumb.item }}</b>
       </div>
-      <header class="admin-page-header" data-glass="light">
+      <header class="admin-page-header">
         <div class="admin-title-lockup">
           <h1>{{ title }}</h1>
           <span>{{ description }}</span>
         </div>
         <div class="admin-header-actions">
-          <button
-            class="theme-toggle"
-            data-glass="compact"
-            data-glass-interactive
-            type="button"
-            :aria-label="isDark ? '切换到浅色模式' : '切换到深色模式'"
-            :aria-pressed="isDark"
-            @click="toggle"
-          >
-            <svg v-if="isDark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42" /></svg>
-            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8 8 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z" /></svg>
-            <span>{{ isDark ? '浅色' : '深色' }}</span>
-          </button>
           <slot name="header-actions" />
         </div>
       </header>

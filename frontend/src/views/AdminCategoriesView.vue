@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
           <span>策展说明</span>
           <span>操作</span>
         </div>
-        <article v-for="item in categories" :key="item.id" data-glass="compact">
+        <article v-for="item in categories" :key="item.id">
           <div class="admin-record-status">
             <StatusBadge :status="item.enabled ? 'ACTIVE' : 'DISABLED'" />
           </div>

@@ -117,7 +117,7 @@ const hoveredDay = computed(() => hoveredIndex.value === null ? null : (props.da
           <span class="horizon-day__meter" aria-hidden="true">
             <i
               class="horizon-day__meter-fill"
-              :style="{ width: day.capacity > 0 ? `${Math.max(8, Math.min(100, day.utilizationRate))}%` : '0%' }"
+              :style="{ width: day.capacity > 0 && day.utilizationRate > 0 ? `${Math.max(8, Math.min(100, day.utilizationRate))}%` : '0%' }"
             ></i>
           </span>
         </button>

@@ -70,7 +70,7 @@ describe('recorded museum music playback', () => {
   it('calls play synchronously and routes the stream into the supplied bus', async () => {
     const { start, media, gains, sources, destination, player } = setup()
     start('home')
-    expect(media[0]?.src).toBe('/media/audio/music-r4/home-r4.m4a')
+    expect(media[0]?.src).toBe('/media/audio/music-r5/home-r5.m4a')
     expect(media[0]?.play).toHaveBeenCalledOnce()
     expect(media[0]?.loop).toBe(true)
     expect(sources[0]?.connect).toHaveBeenCalledWith(gains[0])

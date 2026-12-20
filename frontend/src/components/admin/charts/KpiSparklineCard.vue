@@ -140,7 +140,7 @@ const matrixDots = computed(() => {
     <div class="admin-kpi-card__head">
       <h2>{{ label }}</h2>
       <span
-        v-if="delta"
+        v-if="delta && (previousTotal ?? 0) > 0"
         class="admin-kpi-delta"
         :class="`is-${delta.direction}`"
         :title="`${compareLabel} ${delta.text}`"

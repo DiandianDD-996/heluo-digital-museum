@@ -21,6 +21,215 @@
  * on top of these buffers.
  */
 
+/**
+ * Lazy runtime bridge hosted inside `soundSynthesis.ts` so `audioSystem.ts`
+ * can keep only ONE dynamic import boundary for all extension engines while
+ * staying strictly inside the Lane B file whitelist and the +500 B entry
+ * JS gzip budget.
+ */
+import type { AudioEnergySample } from './audioEnergyBus'
+import type { NarrationClipId, NarrationLocale, NarrationSnapshot } from './narrationPlayer'
+import type { OpeningCeremonySource } from './openingCeremony'
+import type { ReverbRoomId, SpatialListenerParams } from './acousticSpaceBus'
+import type { RoomToneId } from './roomTonePlayer'
+
+let foleyPromise: Promise<typeof import('./foleyBank')> | null = null
+let spacePromise: Promise<typeof import('./acousticSpaceBus')> | null = null
+let tonePromise: Promise<typeof import('./roomTonePlayer')> | null = null
+let narrationPromise: Promise<typeof import('./narrationPlayer')> | null = null
+let energyPromise: Promise<typeof import('./audioEnergyBus')> | null = null
+let ceremonyPromise: Promise<typeof import('./openingCeremony')> | null = null
+
+let spaceRef: typeof import('./acousticSpaceBus')['acousticSpaceBus'] | null = null
+let toneRef: typeof import('./roomTonePlayer')['roomTonePlayer'] | null = null
+let narrationRef: typeof import('./narrationPlayer')['narrationPlayer'] | null = null
+let energyRef: typeof import('./audioEnergyBus')['audioEnergyBus'] | null = null
+let ceremonyRef: typeof import('./openingCeremony')['openingCeremony'] | null = null
+
+let currentRoom: ReverbRoomId = 'corridor'
+let currentSpatial: SpatialListenerParams | null = null
+let currentTone: RoomToneId | null = null
+let narrationWired = false
+let energyBound = false
+
+export interface AudioRuntimeHost {
+  getContext: () => AudioContext | null
+  ensureContext: () => AudioContext | null
+  getSfxBus: () => GainNode | null
+  getAmbienceDuckGain: () => GainNode | null
+  ensureVoiceBus: () => GainNode | null
+  isEnabled: () => boolean
+  isMusicAudible: () => boolean
+  isSfxEnabled: () => boolean
+  isRoomToneEnabled: () => boolean
+  acquireMusicAnalyser: () => AnalyserNode | null
+  releaseMusicAnalyser: () => void
+  setNarrationDuck: (active: boolean) => void
+  playOpeningChime: () => Promise<void>
+  emitNarration: (snapshot: NarrationSnapshot) => void
+}
+
+export async function loadFoleySample(ctx: AudioContext, name: string): Promise<AudioBuffer | null> {
+  if (name.startsWith('ambience-') || typeof fetch !== 'function') return null
+  try {
+    foleyPromise ??= import('./foleyBank')
+    const { foleyBank } = await foleyPromise
+    return await foleyBank.loadBuffer(ctx, name)
+  } catch {
+    foleyPromise = null
+    return null
+  }
+}
+
+export async function ensureSpaceBus(host: AudioRuntimeHost) {
+  const ctx = host.getContext()
+  const sfxBus = host.getSfxBus()
+  if (!ctx || !sfxBus) return null
+  if (!spaceRef) {
+    try {
+      spacePromise ??= import('./acousticSpaceBus')
+      spaceRef = (await spacePromise).acousticSpaceBus
+    } catch {
+      spacePromise = null
+      return null
+    }
+  }
+  spaceRef.attach(ctx, sfxBus)
+  spaceRef.setReverbRoom(currentRoom)
+  if (currentSpatial) spaceRef.setSpatialListener(currentSpatial)
+  return spaceRef
+}
+
+export function getAttachedSpaceInput(): GainNode | null {
+  return spaceRef?.isConvolutionActive() ? spaceRef.getInput() : null
+}
+
+export function setSpaceRoom(host: AudioRuntimeHost, room: ReverbRoomId): void {
+  currentRoom = room
+  if (spaceRef) {
+    spaceRef.setReverbRoom(room)
+    return
+  }
+  if (host.getContext() && host.getSfxBus()) void ensureSpaceBus(host)
+}
+
+export function setSpaceListener(host: AudioRuntimeHost, params: SpatialListenerParams | null): void {
+  currentSpatial = params
+  if (spaceRef) {
+    spaceRef.setSpatialListener(params)
+  } else if (params && host.getContext() && host.getSfxBus()) {
+    void ensureSpaceBus(host)
+  }
+}
+
+export async function switchRoomToneExt(host: AudioRuntimeHost, tone: RoomToneId | null): Promise<void> {
+  currentTone = tone
+  if (!host.isEnabled() || !host.isRoomToneEnabled() || tone === null) {
+    toneRef?.stop(host.getContext())
+    return
+  }
+  const ctx = host.ensureContext()
+  const dest = host.getAmbienceDuckGain()
+  if (!ctx || !dest) return
+  if (!toneRef) {
+    try {
+      tonePromise ??= import('./roomTonePlayer')
+      toneRef = (await tonePromise).roomTonePlayer
+    } catch {
+      tonePromise = null
+      return
+    }
+  }
+  await toneRef.switchTone(
+    ctx,
+    dest,
+    currentTone,
+    () => host.isEnabled() && host.isRoomToneEnabled() && currentTone === tone,
+  )
+}
+
+export function stopRoomToneExt(host: AudioRuntimeHost, immediate = false): void {
+  toneRef?.stop(host.getContext(), immediate)
+}
+
+export async function subscribeEnergyExt(host: AudioRuntimeHost, listener: (sample: AudioEnergySample) => void): Promise<() => void> {
+  if (!energyRef) {
+    try {
+      energyPromise ??= import('./audioEnergyBus')
+      energyRef = (await energyPromise).audioEnergyBus
+    } catch {
+      energyPromise = null
+      return () => {}
+    }
+  }
+  if (!energyBound) {
+    energyBound = true
+    energyRef.bindSource({
+      isAudible: () => host.isMusicAudible(),
+      acquireAnalyser: () => host.acquireMusicAnalyser(),
+      releaseAnalyser: () => host.releaseMusicAnalyser(),
+      sampleRate: () => host.getContext()?.sampleRate ?? 44_100,
+    })
+  }
+  return energyRef.subscribe(listener)
+}
+
+export function notifyEnergyExt(): void {
+  energyRef?.notifyStateChange()
+}
+
+export async function ensureNarrationExt(host: AudioRuntimeHost) {
+  if (!narrationRef) {
+    narrationPromise ??= import('./narrationPlayer')
+    narrationRef = (await narrationPromise).narrationPlayer
+  }
+  if (!narrationWired) {
+    narrationWired = true
+    narrationRef.configureHooks({
+      onDuckChange: (active) => host.setNarrationDuck(active),
+      onAcquireVoiceBus: () => {
+        const ctx = host.ensureContext()
+        const voiceBus = host.ensureVoiceBus()
+        return ctx && voiceBus ? { context: ctx, voiceBus } : null
+      },
+    })
+    narrationRef.subscribe((snap) => host.emitNarration(snap))
+  }
+  return narrationRef
+}
+
+export async function playNarrationExt(host: AudioRuntimeHost, clipId: NarrationClipId, locale: NarrationLocale): Promise<void> {
+  try {
+    const player = await ensureNarrationExt(host)
+    await player.play(clipId, locale)
+  } catch {
+    narrationPromise = null
+  }
+}
+
+export function pauseNarrationExt(): void { narrationRef?.pause() }
+export function resumeNarrationExt(): void { void narrationRef?.resume() }
+export function stopNarrationExt(): void { narrationRef?.stop() }
+export function seekNarrationExt(ms: number): void { narrationRef?.seek(ms) }
+
+export async function triggerOpeningCeremonyExt(host: AudioRuntimeHost, source: OpeningCeremonySource): Promise<boolean> {
+  if (!host.isEnabled() || !host.isSfxEnabled()) return false
+  try {
+    if (!ceremonyRef) {
+      ceremonyPromise ??= import('./openingCeremony')
+      ceremonyRef = (await ceremonyPromise).openingCeremony
+    }
+    const triggered = ceremonyRef.trigger(source)
+    if (triggered && host.isSfxEnabled()) {
+      void host.playOpeningChime()
+    }
+    return triggered
+  } catch {
+    ceremonyPromise = null
+    return false
+  }
+}
+
 // ---------------------------------------------------------------------
 // Shared hall reverb
 // ---------------------------------------------------------------------
@@ -448,6 +657,7 @@ const BELLS: Record<string, BellSpec> = {
   'awaken-bronze': { fundamental: 392, overtones: BRONZE_OVERTONES, duration: 0.9, attack: 0.006, baseDecay: 0.32, reverbSend: 0.16, strike: { amount: 0.22, centerFreq: 1100, q: 2.5, decay: 0.04 } },
   'awaken-jade': { fundamental: 440, overtones: INK_OVERTONES, duration: 0.6, attack: 0.025, baseDecay: 0.18, reverbSend: 0.14, strike: { amount: 0.07, centerFreq: 1100, q: 0.7, decay: 0.03 } },
   'awaken-ink': { fundamental: 220, overtones: INK_OVERTONES, duration: 0.55, attack: 0.015, baseDecay: 0.28, reverbSend: 0.18, strike: { amount: 0.1, centerFreq: 600, q: 1, decay: 0.06 } },
+  'observation-chime': { fundamental: 440, overtones: BRONZE_OVERTONES, duration: 1.15, attack: 0.01, baseDecay: 0.42, reverbSend: 0.2, strike: { amount: 0.14, centerFreq: 1200, q: 1.8, decay: 0.04 } },
   reveal: { fundamental: 349.23, overtones: INK_OVERTONES, duration: 0.7, attack: 0.035, baseDecay: 0.22, reverbSend: 0.12, strike: { amount: 0.04, centerFreq: 1000, q: 0.6, decay: 0.025 } },
   dismiss: { fundamental: 261.63, overtones: INK_OVERTONES, duration: 0.55, attack: 0.025, baseDecay: 0.18, reverbSend: 0.1, strike: { amount: 0.03, centerFreq: 800, q: 0.6, decay: 0.025 } },
   opening: { fundamental: 261.6, overtones: BRONZE_OVERTONES, duration: 2.4, attack: 0.02, baseDecay: 1.1, reverbSend: 0.32, strike: { amount: 0.25, centerFreq: 900, q: 2, decay: 0.08 } },
@@ -458,10 +668,13 @@ const BELLS: Record<string, BellSpec> = {
 const KNOCKS: Record<string, KnockSpec> = {
   toggle: { duration: 0.14, centerFreq: 950, q: 3.2, tickFreq: 520, amount: 0.5, decay: 0.045, reverbSend: 0.04 },
   error: { duration: 0.26, centerFreq: 220, q: 1.6, tickFreq: 96, detuneTick: 35, amount: 0.45, decay: 0.09, reverbSend: 0.08 },
+  'raking-tick': { duration: 0.085, centerFreq: 1650, q: 4.5, tickFreq: 780, amount: 0.28, decay: 0.028, reverbSend: 0.06 },
+  'loupe-latch': { duration: 0.12, centerFreq: 1280, q: 3.8, tickFreq: 660, detuneTick: 18, amount: 0.34, decay: 0.04, reverbSend: 0.08 },
 }
 
 const SWEEPS: Record<string, NoiseSweepSpec> = {
   'ambience-river': { duration: 7, filterFrom: 500, filterPeak: 950, filterTo: 500, peakAt: 0.5, q: 0.5, reverbSend: 0.22, gain: 0.4 },
+  'rubbing-brush': { duration: 0.28, filterFrom: 620, filterPeak: 1450, filterTo: 480, peakAt: 0.35, q: 0.9, reverbSend: 0.12, gain: 0.36 },
 }
 
 const CHIMES: Record<string, ChimeSweepSpec> = {

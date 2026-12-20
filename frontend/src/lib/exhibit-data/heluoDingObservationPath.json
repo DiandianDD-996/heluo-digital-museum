@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "coordinateSystem": "three-y-up",
+  "units": "normalized-viewer-world",
+  "sourceMaster": "heluo-bronze-ding-v5.6.blend",
+  "sourceActions": [
+    "Observation_Reveal_Camera_v01",
+    "Observation_Reveal_Target_v01"
+  ],
+  "fps": 24.0,
+  "durationMs": 6000,
+  "frames": [
+    {
+      "id": "side",
+      "frame": 1,
+      "timeMs": 0,
+      "camera": [
+        -10.5,
+        1.75,
+        -0.0
+      ],
+      "target": [
+        0.0,
+        1.75,
+        -0.0
+      ],
+      "fov": 37.0
+    },
+    {
+      "id": "reveal",
+      "frame": 73,
+      "timeMs": 3000,
+      "camera": [
+        -7.424621,
+        1.75,
+        -7.424621
+      ],
+      "target": [
+        0.0,
+        1.75,
+        -0.0
+      ],
+      "fov": 37.0
+    },
+    {
+      "id": "back",
+      "frame": 145,
+      "timeMs": 6000,
+      "camera": [
+        0.0,
+        1.75,
+        -10.5
+      ],
+      "target": [
+        0.0,
+        1.75,
+        -0.0
+      ],
+      "fov": 37.0
+    }
+  ]
+}

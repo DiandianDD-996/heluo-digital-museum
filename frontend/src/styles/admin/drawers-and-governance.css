@@ -411,7 +411,8 @@
 
   .admin-preview-plate__head h3 {
     margin: 0;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 650;
     font-size: clamp(1.45rem, 2.2vw, 1.9rem);
     line-height: 1.25;
     color: var(--ink-primary);
@@ -501,7 +502,8 @@
 
   .admin-preview-plate__prose h4 {
     margin: var(--space-2) 0 0;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 650;
     font-size: var(--text-md);
     color: var(--ink-primary);
   }
@@ -513,7 +515,8 @@
   .admin-preview-plate__prose p.is-lead::first-letter {
     float: left;
     margin: 0.08em 0.25em 0 0;
-    font-family: var(--font-display);
+    font-family: var(--font-body);
+    font-weight: 650;
     font-size: 2.35em;
     line-height: 0.92;
     color: var(--ink-primary);
@@ -522,6 +525,150 @@
   .admin-preview-plate__placeholder {
     color: var(--ink-muted);
     font-style: italic;
+  }
+
+  /* Categories & Guide dedicated pages */
+  .admin-list--categories article {
+    display: grid;
+    grid-template-columns: 88px minmax(180px, 1.4fr) minmax(140px, 1fr) 90px minmax(180px, 1.5fr) 96px;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-bottom: 1px solid var(--border-hairline);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .admin-list--categories article:last-child {
+    border-bottom-color: transparent;
+  }
+
+  .admin-list--categories article:hover {
+    background: var(--surface-subtle);
+  }
+
+  .admin-list--categories .admin-list-head {
+    display: grid;
+    grid-template-columns: 88px minmax(180px, 1.4fr) minmax(140px, 1fr) 90px minmax(180px, 1.5fr) 96px;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .admin-category-code {
+    font-size: var(--text-xs);
+    color: var(--accent-bronze);
+  }
+
+  .admin-record-en,
+  .admin-record-sort,
+  .admin-record-desc {
+    font-size: var(--text-xs);
+    color: var(--ink-secondary);
+  }
+
+  .admin-toggle-field {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    cursor: pointer;
+  }
+
+  .admin-toggle-field input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent-jade);
+  }
+
+  .admin-guide-workspace {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .admin-guide-hero-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5);
+  }
+
+  .admin-guide-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .admin-guide-stat-grid article {
+    display: grid;
+    gap: 4px;
+    padding: var(--space-4);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+  }
+
+  .admin-guide-stat-grid span,
+  .admin-guide-stat-grid small {
+    font-size: var(--text-xs);
+    color: var(--ink-muted);
+  }
+
+  .admin-guide-stat-grid strong {
+    font-size: var(--text-xl);
+    color: var(--ink-primary);
+  }
+
+  .admin-guide-modes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .admin-guide-mode-card {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    color: var(--ink-secondary);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-curatorial),
+                background-color var(--duration-fast) var(--ease-curatorial);
+  }
+
+  .admin-guide-mode-card.active {
+    border-color: var(--accent-jade);
+    background: var(--surface-elevated);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .admin-guide-mode-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .admin-guide-mode-card__top strong {
+    font-size: var(--text-sm);
+    color: var(--ink-primary);
+  }
+
+  .admin-guide-mode-card__top span {
+    font-size: var(--text-xs);
+    color: var(--accent-bronze);
+  }
+
+  .admin-guide-mode-card p {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.55;
   }
 
 }

@@ -315,8 +315,8 @@ const handlePointerPosition: PointerPositionSubscriber = (position) => {
   syncRuntimeMeta()
   pushTrailSample(runtime, localX, localY, speed)
 
-  // Spawn delicate ripple when sweeping swiftly in Luo River mode
-  if (runtime.preset === 'luoshui' && speed > 620) {
+  // Spawn delicate ripple when sweeping swiftly in Daylight study mode
+  if (runtime.preset === 'daylight' && speed > 620) {
     const now = performance.now()
     if (now - lastSweepRippleAt > 260) {
       lastSweepRippleAt = now

@@ -4,8 +4,6 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import MuseumIcon from '../components/MuseumIcon.vue'
 import { ApiRequestError, apiGet, apiRequest } from '../lib/api'
 import { readPrefetchCache, writePrefetchCache } from '../lib/prefetch'
-import { gsap } from 'gsap'
-import { createGsapContext, revealBatch, revealFigures, revealSequence, shouldRunGsapReveal } from '../lib/gsap'
 import { useAuthStore } from '../stores/auth'
 import { clearAppointmentDraft, readAppointmentDraft, saveAppointmentDraft } from '../stores/appointmentDraft'
 import { useLocale } from '../stores/locale'
@@ -101,7 +99,6 @@ watch(() => auth.user?.id, (userId, previousId) => {
 let loadController: AbortController | undefined
 const BottomSheet = defineAsyncComponent(() => import('../components/BottomSheet.vue'))
 const root = ref<HTMLElement | null>(null)
-let gsapContext: ReturnType<typeof createGsapContext>
 let celebratedStep = 1
 
 const bookingTitle = computed(() => locale.value === 'zh-CN' ? '预约参观' : 'Book your visit')
@@ -235,6 +232,11 @@ function applyLoadedSlots(result: Slot[]) {
   const requestedDate = typeof route.query.date === 'string' ? route.query.date : ''
   if (!formLocked.value && !form.slotId && isPublicSlotDate(requestedDate)) {
     selectedDate.value = requestedDate
+  } else if (!formLocked.value && !form.slotId && !selectedDate.value && !requestedDate) {
+    const firstOpen = slots.value.find(
+      (slot) => slot.visitDate.startsWith(activeMonth.value) && slot.remainingPeople > 0 && isPublicSlotDate(slot.visitDate),
+    )
+    if (firstOpen) selectDate(firstOpen.visitDate)
   }
   const requestedPeople = typeof route.query.people === 'string' ? Number(route.query.people) : NaN
   if (!formLocked.value && Number.isInteger(requestedPeople) && requestedPeople >= 1 && requestedPeople <= 30) {
@@ -360,58 +362,63 @@ function bookingScope(selector: string): HTMLElement[] {
   return [...scope.querySelectorAll<HTMLElement>(selector)]
 }
 
+function canAnimateBookingMotion(): boolean {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return false
+  if (document.documentElement.dataset.motionTier === 'static') return false
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
 function setupEntrance() {
-  if (!shouldRunGsapReveal() || !root.value || mobileDatePicker.value) return
-  gsapContext?.revert()
   celebratedStep = bookingStep.value
-  gsapContext = createGsapContext(root.value, () => {
-    revealSequence('[data-motion="appointment-intro"] > *', { stagger: 0.06 })
-    revealSequence('[data-motion="appointment-workbench"] > *', { stagger: 0.05, delay: 0.1 })
-    revealSequence('[data-motion="appointment-aside"] > *', { stagger: 0.05, delay: 0.18 })
-    revealBatch('[data-motion="appointment-day"]')
-  })
 }
 
 async function revealTimes() {
-  if (!shouldRunGsapReveal()) return
+  if (!canAnimateBookingMotion()) return
   await nextTick()
   const times = bookingScope('[data-motion="appointment-time"]')
-  if (!times.length) return
-  const { offset, duration } = revealFigures()
-  gsap.fromTo(times, { autoAlpha: 0, y: offset }, {
-    autoAlpha: 1, y: 0, duration, stagger: 0.035, ease: 'power3.out',
-    overwrite: 'auto', clearProps: 'opacity,visibility,transform',
+  times.forEach((el, index) => {
+    if (typeof el.animate !== 'function') return
+    el.animate(
+      [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 240, delay: Math.min(index * 28, 120), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+    )
   })
 }
 
 async function celebrateStep(step: number) {
   if (step <= celebratedStep) return
   celebratedStep = step
-  if (!shouldRunGsapReveal()) return
+  if (!canAnimateBookingMotion()) return
   await nextTick()
-  const marker = bookingScope(`[data-motion="appointment-step"]:nth-child(${Math.min(step, 4)}) .appointment-progress__number`)
-  if (!marker.length) return
-  gsap.fromTo(marker, { scale: 0.78 }, { scale: 1, duration: 0.34, ease: 'power3.out', clearProps: 'transform' })
-}
-
-async function revealResult() {
-  if (!shouldRunGsapReveal()) return
-  await nextTick()
-  const panel = bookingScope('.appointment-result')[0]
-    ?? document.querySelector<HTMLElement>('.appointment-result')
-  if (!panel) return
-  gsap.fromTo(panel, { autoAlpha: 0, y: 12 }, {
-    autoAlpha: 1, y: 0, duration: 0.36, ease: 'power3.out', clearProps: 'opacity,visibility,transform',
+  const markers = bookingScope(`[data-motion="appointment-step"]:nth-child(${Math.min(step, 4)}) .appointment-progress__number`)
+  markers.forEach((el) => {
+    if (typeof el.animate !== 'function') return
+    el.animate(
+      [{ transform: 'scale(0.82)' }, { transform: 'scale(1)' }],
+      { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    )
   })
 }
 
+async function revealResult() {
+  if (!canAnimateBookingMotion()) return
+  await nextTick()
+  const panel = bookingScope('.appointment-result')[0]
+    ?? document.querySelector<HTMLElement>('.appointment-result')
+  if (!panel || typeof panel.animate !== 'function') return
+  panel.animate(
+    [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }],
+    { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+  )
+}
+
 async function pulseSelection() {
-  if (!shouldRunGsapReveal()) return
+  if (!canAnimateBookingMotion()) return
   await nextTick()
   const current = bookingScope('[data-motion="appointment-summary-value"]')
-  if (!current.length) return
-  gsap.fromTo(current, { autoAlpha: 0.4 }, {
-    autoAlpha: 1, duration: 0.28, stagger: 0.04, ease: 'power2.out', clearProps: 'opacity,visibility',
+  current.forEach((el) => {
+    if (typeof el.animate !== 'function') return
+    el.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' })
   })
 }
 
@@ -459,7 +466,6 @@ onBeforeUnmount(() => {
   passModalRef.value?.closeModal()
   mobileDateQuery?.removeEventListener('change', syncMobileDatePicker)
   loadController?.abort()
-  gsapContext?.revert()
   if (!message.value && !auth.sessionExpired && (auth.user?.id ?? null) === draftOwnerId) saveAppointmentDraft(form, creationKey.value, draftOwnerId)
 })
 </script>
@@ -541,7 +547,8 @@ onBeforeUnmount(() => {
             <span><MuseumIcon name="calendar" />{{ calendarRange }}</span>
             <span class="appointment-legend">
               <i aria-hidden="true"></i>{{ pageCopy.available }}
-              <span class="appointment-legend__count font-mono">· {{ workbenchCopy.monthOpenSummary }} {{ activeMonthOpenCount }}</span>
+              <span v-if="slotChoicesReady" class="appointment-legend__count font-mono">· {{ workbenchCopy.monthOpenSummary }} {{ activeMonthOpenCount }}</span>
+              <span v-else-if="loadError" class="appointment-legend__count font-mono">· {{ workbenchCopy.monthOpenSummary }} --</span>
             </span>
           </div>
 
@@ -639,8 +646,8 @@ onBeforeUnmount(() => {
                 type="button"
                 @click="selectDate(day.iso)"
               >
-                <span class="appointment-day__weekday">{{ day.weekday }}</span>
                 <strong class="font-mono">{{ day.day }}</strong>
+                <span class="appointment-day__weekday" aria-hidden="true">{{ day.weekday }}</span>
                 <span class="appointment-day__status">{{ calendarDayStatus(day) }}</span>
                 <span v-if="day.available" class="appointment-day__meter" aria-hidden="true">
                   <i :style="{ width: `${Math.max(18, Math.round(day.capacityRatio * 100))}%` }"></i>
@@ -709,8 +716,12 @@ onBeforeUnmount(() => {
             <p v-if="insufficientCapacity" class="appointment-field-error" role="status">{{ workbenchCopy.shortage }}</p>
             <AppointmentContactFields v-model:contact-name="form.contactName" v-model:contact-phone="form.contactPhone" v-model:contact-email="form.contactEmail" v-model:notes="form.notes" :locked="formLocked" :errors="fieldErrors" />
           </section>
+          <p v-if="!auth.loggedIn" class="appointment-auth-note">
+            {{ locale === 'en-US'
+              ? 'Sign in or register on submit — your selected slot and contact details stay saved.'
+              : '提交时需登录访客账号；登录后将自动回到本页，已选时段与联系人信息会自动保留。' }}
+          </p>
           <div class="appointment-submit">
-            <p><MuseumIcon name="info-filled" /><span>{{ workbenchCopy.reviewNote }}</span></p>
             <FluidButton type="submit" size="lg" :disabled="!form.slotId || (!slotChoicesReady && !creationKey) || submitting || Boolean(message)" :loading="submitting">
               {{ pageCopy.confirm }}<MuseumIcon name="arrow-right" />
             </FluidButton>
@@ -768,10 +779,11 @@ onBeforeUnmount(() => {
               <div class="pass-stub__title-group">
                 <h2 id="appointment-summary-title">{{ workbenchCopy.summary }}</h2>
                 <span
+                  v-if="!message && selectedSlot"
                   class="pass-seal"
-                  :class="{ 'is-issued': Boolean(message), 'is-selected': Boolean(selectedSlot) && !message }"
+                  :class="{ 'is-selected': true }"
                 >
-                  {{ message ? workbenchCopy.submitted : selectedSlot ? workbenchCopy.selected : workbenchCopy.pending }}
+                  {{ workbenchCopy.selected }}
                 </span>
               </div>
               <span
@@ -849,7 +861,11 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="insufficientCapacity" class="appointment-field-error" role="status">{{ workbenchCopy.shortage }}</p>
         <AppointmentContactFields v-model:contact-name="form.contactName" v-model:contact-phone="form.contactPhone" v-model:contact-email="form.contactEmail" v-model:notes="form.notes" :locked="formLocked" :errors="fieldErrors" />
-        <p class="appointment-inline-note">{{ workbenchCopy.reviewNote }}</p>
+        <p v-if="!auth.loggedIn" class="appointment-auth-note">
+          {{ locale === 'en-US'
+            ? 'Sign in or register on submit — your selected slot and contact details stay saved.'
+            : '提交时需登录访客账号；登录后将自动回到本页，已选时段与联系人信息会自动保留。' }}
+        </p>
         <FluidButton type="submit" block size="lg" :disabled="!form.slotId || (!slotChoicesReady && !creationKey) || submitting || Boolean(message)" :loading="submitting">{{ pageCopy.confirm }}<MuseumIcon name="arrow-right" /></FluidButton>
         <p class="appointment-privacy">{{ pageCopy.privacy }}</p>
       </form>
