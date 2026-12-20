@@ -1,6 +1,6 @@
 (() => {
   try {
-    const theme = window.localStorage.getItem('heluo.theme') === 'dark' ? 'dark' : 'light'
+    const theme = window.localStorage.getItem('heluo.theme') === 'light' ? 'light' : 'dark'
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
     const meta = document.querySelector('meta[name="theme-color"]')

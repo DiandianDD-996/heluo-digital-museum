@@ -35,98 +35,98 @@ export interface DomePresetConfig {
 export const DOME_PRESET_CONFIGS: Record<CuratorialLightPreset, Record<DomeTheme, DomePresetConfig>> = {
   daylight: {
     light: {
-      shellColor: 0x2a2f36,
-      ringColor: 0xfffaf0,
-      ringOpacity: 1.0,
-      keyStripColor: 0xfff1dc,
-      keyStripIntensity: 3.1,
-      coolStripColor: 0xdceae7,
-      coolStripIntensity: 2.2,
-      rimStripColor: 0xffe8c2,
-      rimStripIntensity: 2.0,
-      bounceColor: 0x8d8980,
-      bounceOpacity: 0.42,
-      blurSigma: 0.04,
-      environmentIntensity: 0.92,
+      shellColor: 0x262b32,
+      ringColor: 0xfffaf2,
+      ringOpacity: 0.96,
+      keyStripColor: 0xfff3e2,
+      keyStripIntensity: 4.4,
+      coolStripColor: 0xd8eae6,
+      coolStripIntensity: 3.1,
+      rimStripColor: 0xffebd0,
+      rimStripIntensity: 3.4,
+      bounceColor: 0x86827a,
+      bounceOpacity: 0.38,
+      blurSigma: 0.032,
+      environmentIntensity: 0.94,
     },
     dark: {
-      shellColor: 0x161b22,
-      ringColor: 0xf4eee4,
-      ringOpacity: 0.92,
-      keyStripColor: 0xffebd0,
-      keyStripIntensity: 3.4,
-      coolStripColor: 0xbed8d4,
-      coolStripIntensity: 2.3,
-      rimStripColor: 0xffdfad,
-      rimStripIntensity: 2.6,
-      bounceColor: 0x52575e,
-      bounceOpacity: 0.34,
-      blurSigma: 0.038,
+      shellColor: 0x14181f,
+      ringColor: 0xf6f0e6,
+      ringOpacity: 0.88,
+      keyStripColor: 0xffefd8,
+      keyStripIntensity: 4.8,
+      coolStripColor: 0xbcd8d4,
+      coolStripIntensity: 3.2,
+      rimStripColor: 0xffe4bc,
+      rimStripIntensity: 3.9,
+      bounceColor: 0x4c5158,
+      bounceOpacity: 0.30,
+      blurSigma: 0.030,
       environmentIntensity: 0.98,
     },
   },
   spotlight: {
     light: {
-      shellColor: 0x1b1f25,
-      ringColor: 0xfff4e1,
-      ringOpacity: 0.96,
-      keyStripColor: 0xffe6c2,
-      keyStripIntensity: 4.1,
-      coolStripColor: 0xc2dfd8,
-      coolStripIntensity: 1.8,
-      rimStripColor: 0xffd592,
-      rimStripIntensity: 3.2,
-      bounceColor: 0x5a5750,
-      bounceOpacity: 0.28,
-      blurSigma: 0.035,
-      environmentIntensity: 0.88,
+      shellColor: 0x181c22,
+      ringColor: 0xfff6e8,
+      ringOpacity: 0.94,
+      keyStripColor: 0xffeece,
+      keyStripIntensity: 6.4,
+      coolStripColor: 0xc2ded8,
+      coolStripIntensity: 3.1,
+      rimStripColor: 0xffdfa8,
+      rimStripIntensity: 5.4,
+      bounceColor: 0x56534c,
+      bounceOpacity: 0.26,
+      blurSigma: 0.024,
+      environmentIntensity: 0.96,
     },
     dark: {
-      shellColor: 0x0b0e13,
-      ringColor: 0xffeeda,
-      ringOpacity: 0.9,
-      keyStripColor: 0xffdfb2,
-      keyStripIntensity: 4.8,
-      coolStripColor: 0x99c6bc,
-      coolStripIntensity: 1.9,
-      rimStripColor: 0xffcf85,
-      rimStripIntensity: 4.0,
-      bounceColor: 0x35393f,
-      bounceOpacity: 0.24,
-      blurSigma: 0.035,
-      environmentIntensity: 1.06,
+      shellColor: 0x0a0d12,
+      ringColor: 0xfff1de,
+      ringOpacity: 0.88,
+      keyStripColor: 0xffe8c6,
+      keyStripIntensity: 7.4,
+      coolStripColor: 0xa0cac2,
+      coolStripIntensity: 3.2,
+      rimStripColor: 0xffda9e,
+      rimStripIntensity: 6.4,
+      bounceColor: 0x34383e,
+      bounceOpacity: 0.22,
+      blurSigma: 0.022,
+      environmentIntensity: 1.04,
     },
   },
   raking: {
     light: {
-      shellColor: 0x14171c,
-      ringColor: 0xfff1dc,
-      ringOpacity: 0.56,
-      keyStripColor: 0xffdca8,
-      keyStripIntensity: 5.2,
-      coolStripColor: 0x90bdb4,
-      coolStripIntensity: 1.15,
-      rimStripColor: 0xffc975,
-      rimStripIntensity: 4.4,
-      bounceColor: 0x3c3a36,
-      bounceOpacity: 0.2,
-      blurSigma: 0.032,
-      environmentIntensity: 0.82,
+      shellColor: 0x111419,
+      ringColor: 0xfff2de,
+      ringOpacity: 0.52,
+      keyStripColor: 0xffe3b8,
+      keyStripIntensity: 7.8,
+      coolStripColor: 0x92beb6,
+      coolStripIntensity: 2.1,
+      rimStripColor: 0xffd28c,
+      rimStripIntensity: 6.6,
+      bounceColor: 0x3a3834,
+      bounceOpacity: 0.18,
+      blurSigma: 0.020,
+      environmentIntensity: 0.92,
     },
     dark: {
-      shellColor: 0x080a0e,
-      ringColor: 0xffebd0,
-      ringOpacity: 0.48,
-      keyStripColor: 0xffd496,
-      keyStripIntensity: 6.0,
-      coolStripColor: 0x79b0a6,
-      coolStripIntensity: 1.1,
-      rimStripColor: 0xffc46b,
-      rimStripIntensity: 5.2,
-      bounceColor: 0x26292e,
-      bounceOpacity: 0.16,
-      blurSigma: 0.03,
-      environmentIntensity: 0.94,
+      shellColor: 0x07090d,
+      ringColor: 0xffedd2,
+      ringOpacity: 0.44,
+      keyStripColor: 0xffdda8,
+      keyStripIntensity: 8.8,
+      coolStripColor: 0x7eb2a8,
+      coolStripIntensity: 2.0,
+      rimStripColor: 0xffcc80,
+      rimStripIntensity: 7.6,
+      bounceColor: 0x24272c,
+      bounceOpacity: 0.15,
+      blurSigma: 0.019,
+      environmentIntensity: 0.98,
     },
   },
 }
@@ -205,10 +205,10 @@ export function buildMuseumDomeScene(
   shell.name = 'dome-absorptive-shell'
   domeScene.add(shell)
 
-  // 2. Overhead annular ring softbox (museum vitrine crown diffuser)
-  const ringGeo = new THREE.RingGeometry(2.6, 5.1, 48)
+  // 2. Overhead annular ring softbox (calm diffused museum vitrine crown)
+  const ringGeo = new THREE.RingGeometry(2.7, 5.0, 56)
   const ringMat: MeshBasicMaterial = new THREE.MeshBasicMaterial({
-    color: makeScaledBasicColor(THREE, config.ringColor, 1.8 * config.ringOpacity),
+    color: makeScaledBasicColor(THREE, config.ringColor, 2.3 * config.ringOpacity),
     side: THREE.DoubleSide,
   })
   const ring = new THREE.Mesh(ringGeo, ringMat)
@@ -217,8 +217,8 @@ export function buildMuseumDomeScene(
   ring.position.set(0, 7.2, 0)
   domeScene.add(ring)
 
-  // Subtle central ceiling baffle so overhead reflections break cleanly across rounded rims
-  const baffleGeo = new THREE.CircleGeometry(2.45, 32)
+  // Matte central ceiling baffle so overhead reflections break softly across rounded rims
+  const baffleGeo = new THREE.CircleGeometry(2.6, 32)
   const baffleMat = new THREE.MeshBasicMaterial({
     color: config.shellColor,
     side: THREE.DoubleSide,
@@ -229,7 +229,7 @@ export function buildMuseumDomeScene(
   baffle.position.set(0, 7.05, 0)
   domeScene.add(baffle)
 
-  // Helper for angled vitrine strip emitters
+  // Helper for angled museum softbox strip emitters
   const strips: Group = new THREE.Group()
   strips.name = 'dome-showcase-strips'
   const addStrip = (
@@ -252,22 +252,22 @@ export function buildMuseumDomeScene(
     strips.add(strip)
   }
 
-  // 3. Key strip (drops lower in raking mode to graze incised motifs)
-  const keyY = preset === 'raking' ? 1.85 : preset === 'spotlight' ? 4.4 : 5.2
-  const keyX = preset === 'raking' ? 8.6 : 6.4
-  const keyZ = preset === 'raking' ? 2.4 : 5.8
-  addStrip('dome-key-strip', preset === 'raking' ? 1.1 : 2.1, preset === 'raking' ? 5.2 : 6.4, [keyX, keyY, keyZ], config.keyStripColor, config.keyStripIntensity)
+  // 3. Broad softbox key strip (wide & gentle so curved bronze reflects velvety sheen, never harsh pinpoints)
+  const keyY = preset === 'raking' ? 1.9 : preset === 'spotlight' ? 4.4 : 5.2
+  const keyX = preset === 'raking' ? 8.6 : 6.2
+  const keyZ = preset === 'raking' ? 2.3 : 5.7
+  addStrip('dome-key-strip', preset === 'raking' ? 1.2 : 2.3, preset === 'raking' ? 5.6 : 6.8, [keyX, keyY, keyZ], config.keyStripColor, config.keyStripIntensity)
 
-  // 4. Cool patina-balancing fill strip on the opposite side
+  // 4. Cool celadon-jade balancing softbox on opposite side
   const fillY = preset === 'raking' ? 3.2 : 4.2
-  addStrip('dome-cool-strip', 2.8, 5.6, [-7.2, fillY, 3.8], config.coolStripColor, config.coolStripIntensity)
+  addStrip('dome-cool-strip', 2.8, 6.0, [-7.2, fillY, 3.8], config.coolStripColor, config.coolStripIntensity)
 
-  // 5. Rear rim strip to separate ears/handles from dark backdrop
-  addStrip('dome-rim-strip', preset === 'raking' ? 1.6 : 3.2, 3.8, [-1.4, 4.6, -8.4], config.rimStripColor, config.rimStripIntensity)
+  // 5. Rear grazing rim softbox to separate ears & silhouette quietly from backdrop
+  addStrip('dome-rim-strip', preset === 'raking' ? 1.6 : 3.2, 4.2, [-1.2, 4.6, -8.3], config.rimStripColor, config.rimStripIntensity)
 
-  // 6. Subtle vertical side accent strip for rounded vessel shoulders
+  // 6. Subtle side accent strip for rounded shoulders
   if (preset !== 'daylight') {
-    addStrip('dome-accent-edge-strip', 0.8, 4.6, [5.6, 2.6, -6.2], config.rimStripColor, config.rimStripIntensity * 0.65)
+    addStrip('dome-accent-edge-strip', 1.0, 4.8, [5.8, 2.8, -6.0], config.rimStripColor, config.rimStripIntensity * 0.62)
   }
   domeScene.add(strips)
 

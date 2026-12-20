@@ -108,7 +108,8 @@ describe('Style token integrity & P0 shell layout guardrails (Track 1)', () => {
     const themePreload = readFileSync(resolve(process.cwd(), 'boot/theme-preload.js'), 'utf8')
     const indexHtml = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
     const themeStore = readFileSync(resolve(srcRoot, 'stores/theme.ts'), 'utf8')
-    expect(indexHtml).toContain('content="#f9f6f0"')
+    expect(indexHtml).toContain('data-theme="dark"')
+    expect(indexHtml).toContain('content="#0c1015"')
     expect(themePreload).toContain("theme === 'dark' ? '#0c1015' : '#f9f6f0'")
     expect(themeStore).toContain("theme === 'dark' ? '#0c1015' : '#f9f6f0'")
 

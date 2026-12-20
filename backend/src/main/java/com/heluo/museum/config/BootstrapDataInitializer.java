@@ -170,8 +170,8 @@ public class BootstrapDataInitializer implements CommandLineRunner {
             jdbc.update("insert into exhibits_3d(artifact_id,title,title_en,slug,summary,summary_en,description,model_url,model_source_ref,model_format,model_size_bytes,mobile_model_url,mobile_model_size_bytes,cover_image_url,cover_asset_ref,status,published_at,created_by,updated_by) "
                             + "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PUBLISHED',current_timestamp(3),?,?)", artifactId,
                     seed.title(), seed.titleEn(), slug, seed.summary(), seed.summaryEn(), seed.description(),
-                    "/media/models/heluo-bronze-ding-v5.5.glb", "MODEL-HELUO-BRONZE-DING-V5-5-CMA-1962-281-CC0-CENTERLINE-FIX", "GLB", 5213372L,
-                    "/media/models/heluo-bronze-ding-v5.5-mobile.glb", 837720L,
+                    "/media/models/heluo-bronze-ding-v6.0.glb", "MODEL-HELUO-BRONZE-DING-V6-0-CMA-1962-281-CC0-FULLRES-METALLIC-PBR", "GLB", 4128416L,
+                    "/media/models/heluo-bronze-ding-v6.0-mobile.glb", 1407184L,
                     "/media/exhibits/heluo-bronze-ding-v5.4-cover.webp", "IMG-MODEL-HELUO-BRONZE-DING-V5-4", adminId, adminId);
             jdbc.update("update exhibits_3d set display_no=?,source_credit=?,source_url=?,license_label=?,collection_location=? where slug=?",
                     seed.displayNo(), "Cleveland Museum of Art · 1962.281 CC0 reference", "https://www.clevelandart.org/art/1962.281",

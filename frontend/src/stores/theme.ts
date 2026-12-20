@@ -5,7 +5,7 @@ export type Theme = 'light' | 'dark'
 const STORAGE_KEY = 'heluo.theme'
 const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined'
 const storedTheme = isBrowser ? window.localStorage.getItem(STORAGE_KEY) : null
-const current = ref<Theme>(storedTheme === 'dark' ? 'dark' : 'light')
+const current = ref<Theme>(storedTheme === 'light' ? 'light' : 'dark')
 
 export interface ThemeTransitionOrigin {
   x?: number

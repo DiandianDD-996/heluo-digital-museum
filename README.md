@@ -11,7 +11,7 @@
   &nbsp;·&nbsp;
   <a href="#核心体验">核心体验</a>
   &nbsp;·&nbsp;
-  <a href="#展馆声景-r4">展馆声景</a>
+  <a href="#展馆声景-r5">展馆声景</a>
   &nbsp;·&nbsp;
   <a href="#页面掠影">页面掠影</a>
   &nbsp;·&nbsp;
@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Live-heluo.pocketbay.app-b88a44?style=flat-square" alt="线上地址" />
   <img src="https://img.shields.io/badge/Frontend-Vue%203%20%2B%20TypeScript-42b883?style=flat-square" alt="前端技术" />
   <img src="https://img.shields.io/badge/Backend-Spring%20Boot%203.5%20%2B%20Java%2017-6db33f?style=flat-square" alt="后端技术" />
-  <img src="https://img.shields.io/badge/3D%20%26%20Audio-Three.js%20%2B%20R4%20AAC-1c1b19?style=flat-square" alt="3D 与声景" />
+  <img src="https://img.shields.io/badge/3D%20%26%20Audio-Three.js%20%2B%20R5%20AAC-1c1b19?style=flat-square" alt="3D 与声景" />
   <img src="https://img.shields.io/badge/Bilingual-中文%20%2B%20English-7d6b52?style=flat-square" alt="双语支持" />
 </p>
 
@@ -30,7 +30,7 @@
 
 ---
 
-**河洛数字博物馆**是一座面向当代文化探索者的双语（`zh-CN` / `en-US`）数字博物馆系统。它从「浏览器物」出发，把馆藏检索、策展式长文阅读、可交互 3D 青铜展厅、R4 展馆声景、AI 策展向导「洛笙」，以及线下预约、文创商城（模拟支付）与后台运营工作台串联成一条完整体验路径。
+**河洛数字博物馆**是一座面向当代文化探索者的双语（`zh-CN` / `en-US`）数字博物馆系统。它从「浏览器物」出发，把馆藏检索、策展式长文阅读、可交互 3D 青铜展厅、R5 展馆声景、AI 策展向导「洛笙」，以及线下预约、文创商城（模拟支付）与后台运营工作台串联成一条完整体验路径。
 
 > [!NOTE]
 > 首屏、双主题首页、数字展厅及移动端实机截图均实拍自线上部署站（[heluo.pocketbay.app](https://heluo.pocketbay.app/)），3D 点云微导览、洛笙向导与部分后台长页来自本地 Docker / 隔离预览实例。要完整本地运行，请参见下方[本地启动](#本地启动)。
@@ -92,20 +92,20 @@
 
 ---
 
-## 展馆声景 R4
+## 展馆声景 R5
 
-走进展厅、俯身读一段展签、绕着青铜器近观，是三种不同的观看节奏。项目为不同空间编排了 **R4 四乐章原创声景**，并配套**「十二律吕 · 青铜游标刻度」（`AcousticRuler`）**磨砂玻璃操控台与古琴丝弦包络动效（停帧零 `rAF` 消耗）。
+走进展厅、俯身读一段展签、绕着青铜器近观，是三种不同的观看节奏。项目为不同空间编排了 **R5 四乐章立体声展宽原创声景**，并配套**「十二律吕 · 青铜游标刻度」（`AcousticRuler`）**磨砂玻璃操控台与古琴丝弦包络动效（停帧零 `rAF` 消耗）。
 
 首次进入默认静音；开启声音后可独立控制配乐或交互音效，跨页沿用同一曲目时连续播放，换曲时等功率交叉淡化。
 
 | 序号 | 曲目 | 对应场景 | 时长 | 试听（AAC 96 kbps） |
 | :---: | --- | --- | :---: | --- |
-| `01` | **入馆 · 河洛晨光** | 首页与馆藏漫游 | `1:38` | [home-r4.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r4/home-r4.m4a) |
-| `02` | **水岸 · 静读** | 水鸟铜器展签与专题长文 | `1:43` | [reading-r4.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r4/reading-r4.m4a) |
-| `03` | **观器 · 温金** | 青铜鼎 3D 近观 | `1:48` | [bronze-r4.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r4/bronze-r4.m4a) |
-| `04` | **温润 · 玉石** | 河图玉璧、彩陶与纹石展品 | `1:39` | [jade-r4.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r4/jade-r4.m4a) |
+| `01` | **入馆 · 河洛晨光** | 首页与馆藏漫游 | `1:38` | [home-r5.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r5/home-r5.m4a) |
+| `02` | **水岸 · 静读** | 水鸟铜器展签与专题长文 | `1:43` | [reading-r5.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r5/reading-r5.m4a) |
+| `03` | **观器 · 温金** | 青铜鼎 3D 近观 | `1:48` | [bronze-r5.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r5/bronze-r5.m4a) |
+| `04` | **温润 · 玉石** | 河图玉璧、彩陶与纹石展品 | `1:39` | [jade-r5.m4a](https://raw.githubusercontent.com/DiandianDD-996/heluo-digital-museum/main/frontend/public/media/audio/music-r5/jade-r5.m4a) |
 
-> 诚实声明：R4 曲目基于 **VSCO 2 CE** 与 **VCSL**（全部 `CC0 1.0 Universal`）声学采样进行当代编排，不宣称古代礼乐复原。详细采样来源、SHA-256 与许可全文见 [R4 声源与署名说明](frontend/public/media/audio/music-r4/CREDITS.md)。
+> 诚实声明：R5 曲目基于 **VSCO 2 CE** 与 **VCSL**（全部 `CC0 1.0 Universal`）声学采样进行当代编排，不宣称古代礼乐复原。详细采样来源、SHA-256 与许可全文见 [R5 声源与署名说明](frontend/public/media/audio/music-r5/CREDITS.md)。
 
 ---
 
@@ -268,7 +268,7 @@
 | 维度 | 选型与实现 |
 | --- | --- |
 | **前端** | Vue 3 (`3.5`) + TypeScript + Vite (`7`) + Pinia + Vue Router + Three.js (`0.185`) + GSAP + Element Plus（后台按需） |
-| **后端** | Java 17 + Spring Boot `3.5.0`（Web / Security / Validation / Data JPA）+ Flyway + MySQL 8 |
+| **后端** | Java 17 + Spring Boot `3.5.0`（Web / Security / Validation / Spring JDBC）+ Flyway + MySQL 8.4 |
 | **工程质量** | Vitest 单元测试、Playwright 端到端与视觉巡检、首屏 JS/CSS 包体与音频资源预算门禁 |
 | **部署** | Docker Compose（`deploy/compose.yaml`）+ Nginx（已为 `/api/v1/guide/chat/stream` 关闭 SSE 代理缓冲） |
 | **项目边界** | 课程与工程演示项目；商城仅支持**模拟支付**；管理员不可公开注册；邮件在本地通过 Mailpit 调试 |
@@ -353,4 +353,4 @@ mvn test
 - [数据模型与权限边界](docs/04-data-and-permissions.md)
 - [API 接口契约](docs/05-api-design.md)
 - [测试与验收计划](docs/06-test-plan.md)
-- [展馆声景 R4 来源与许可](frontend/public/media/audio/music-r4/CREDITS.md)
+- [展馆声景 R5 来源与许可](frontend/public/media/audio/music-r5/CREDITS.md)

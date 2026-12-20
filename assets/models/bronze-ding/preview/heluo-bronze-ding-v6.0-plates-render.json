@@ -1,0 +1,37 @@
+{
+  "totalWebpBytes": 177560,
+  "views": {
+    "front": {
+      "plate": "frontend/public/media/exhibits/views/bronze-ding-front.webp",
+      "plateBytes": 36596,
+      "plateSha256": "25fe1b8326848943047b8428dc2e34ba8c336466ed05ca021e5055229bb1b16a",
+      "thumb": "frontend/public/media/exhibits/views/bronze-ding-front-thumb.webp",
+      "thumbBytes": 3764,
+      "thumbSha256": "783f566f9d979a88095e76f6c39a1871bab0ac7f6d8945986089af6588454a67"
+    },
+    "side": {
+      "plate": "frontend/public/media/exhibits/views/bronze-ding-side.webp",
+      "plateBytes": 35982,
+      "plateSha256": "06577d55cebd23c3979b7f5890546183b107593be47236c61c77d940271a3b1a",
+      "thumb": "frontend/public/media/exhibits/views/bronze-ding-side-thumb.webp",
+      "thumbBytes": 3636,
+      "thumbSha256": "fb11b3fe9ec1536ddd6f6ee793a7425d64bc5922208bb2fe2927bd016248e1e1"
+    },
+    "back": {
+      "plate": "frontend/public/media/exhibits/views/bronze-ding-back.webp",
+      "plateBytes": 37892,
+      "plateSha256": "31e781cf5c0bc4660f8561208eabc1060ea6b6c87d0586cc45ac0df5afb313bb",
+      "thumb": "frontend/public/media/exhibits/views/bronze-ding-back-thumb.webp",
+      "thumbBytes": 3794,
+      "thumbSha256": "5fecd16aff9179c7dca721e84bc53373e627dc82b9ff8b51e178ebca012126c1"
+    },
+    "top": {
+      "plate": "frontend/public/media/exhibits/views/bronze-ding-top.webp",
+      "plateBytes": 51184,
+      "plateSha256": "45a35efe03c1523daf585ae5c0b2ab783d6619a0ea2ea1169c46fcb4d9ae456d",
+      "thumb": "frontend/public/media/exhibits/views/bronze-ding-top-thumb.webp",
+      "thumbBytes": 4712,
+      "thumbSha256": "9051884c31886c91611c327962cf0e8ad13597272ba0748f1d89e138190ae4e4"
+    }
+  }
+}

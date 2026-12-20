@@ -143,21 +143,21 @@ let initializationVersion = 0
 const LIGHT_PRESET_RIG: Record<
   CuratorialLightPreset,
   {
-    light: { exposure: number; env: number; hemi: number; key: number; keyPos: [number, number, number]; keyAngle: number; fill: number; rim: number; rimPos: [number, number, number]; front: number }
-    dark: { exposure: number; env: number; hemi: number; key: number; keyPos: [number, number, number]; keyAngle: number; fill: number; rim: number; rimPos: [number, number, number]; front: number }
+    light: { exposure: number; env: number; hemi: number; key: number; keyColor: number; keyPos: [number, number, number]; keyAngle: number; fill: number; fillColor: number; rim: number; rimColor: number; rimPos: [number, number, number]; front: number }
+    dark: { exposure: number; env: number; hemi: number; key: number; keyColor: number; keyPos: [number, number, number]; keyAngle: number; fill: number; fillColor: number; rim: number; rimColor: number; rimPos: [number, number, number]; front: number }
   }
 > = {
   daylight: {
-    light: { exposure: 1.16, env: 1.12, hemi: 1.74, key: 138, keyPos: [2.8, 8.2, 4.1], keyAngle: 0.56, fill: 7.4, rim: 7.4, rimPos: [0, 4.2, -4.6], front: 10.6 },
-    dark: { exposure: 1.12, env: 1.04, hemi: 1.24, key: 138, keyPos: [2.8, 8.0, 4.0], keyAngle: 0.54, fill: 6.8, rim: 8.8, rimPos: [0, 4.2, -4.5], front: 8.2 },
+    light: { exposure: 1.14, env: 1.06, hemi: 1.62, key: 122, keyColor: 0xfff8ee, keyPos: [2.8, 8.2, 4.2], keyAngle: 0.56, fill: 7.2, fillColor: 0xd8ece6, rim: 7.8, rimColor: 0xffecc8, rimPos: [-0.4, 4.2, -4.6], front: 9.2 },
+    dark: { exposure: 1.10, env: 1.02, hemi: 1.18, key: 126, keyColor: 0xfff3e2, keyPos: [2.8, 8.0, 4.1], keyAngle: 0.54, fill: 6.6, fillColor: 0xc2dfd8, rim: 9.2, rimColor: 0xffe3b4, rimPos: [-0.5, 4.2, -4.5], front: 7.6 },
   },
   spotlight: {
-    light: { exposure: 1.13, env: 1.02, hemi: 1.32, key: 154, keyPos: [2.5, 7.6, 3.6], keyAngle: 0.46, fill: 5.8, rim: 9.2, rimPos: [0, 4.0, -4.3], front: 8.4 },
-    dark: { exposure: 1.1, env: 1.06, hemi: 0.92, key: 162, keyPos: [2.4, 7.4, 3.5], keyAngle: 0.44, fill: 5.4, rim: 12.4, rimPos: [-0.4, 3.9, -4.2], front: 7.4 },
+    light: { exposure: 1.11, env: 1.0, hemi: 1.24, key: 136, keyColor: 0xfff2de, keyPos: [2.5, 7.6, 3.7], keyAngle: 0.48, fill: 5.8, fillColor: 0xc6e2da, rim: 9.6, rimColor: 0xffdfa8, rimPos: [-0.6, 4.0, -4.3], front: 7.6 },
+    dark: { exposure: 1.08, env: 1.04, hemi: 0.90, key: 144, keyColor: 0xffedd4, keyPos: [2.4, 7.5, 3.6], keyAngle: 0.46, fill: 5.6, fillColor: 0xadd6ce, rim: 12.6, rimColor: 0xffd99c, rimPos: [-0.8, 4.0, -4.2], front: 6.8 },
   },
   raking: {
-    light: { exposure: 1.1, env: 0.9, hemi: 0.88, key: 174, keyPos: [6.4, 2.35, 1.9], keyAngle: 0.42, fill: 3.6, rim: 14.4, rimPos: [-3.2, 2.6, -4.0], front: 4.5 },
-    dark: { exposure: 1.08, env: 0.92, hemi: 0.58, key: 184, keyPos: [6.6, 2.15, 1.75], keyAngle: 0.4, fill: 3.1, rim: 17.5, rimPos: [-3.5, 2.5, -3.9], front: 3.6 },
+    light: { exposure: 1.06, env: 0.90, hemi: 0.80, key: 136, keyColor: 0xffe8c4, keyPos: [6.4, 2.35, 2.0], keyAngle: 0.44, fill: 3.6, fillColor: 0xa4cfc6, rim: 12.6, rimColor: 0xffd188, rimPos: [-3.3, 2.7, -4.0], front: 3.8 },
+    dark: { exposure: 1.04, env: 0.92, hemi: 0.54, key: 146, keyColor: 0xffe4b8, keyPos: [6.5, 2.2, 1.9], keyAngle: 0.42, fill: 3.3, fillColor: 0x8ec0b6, rim: 14.8, rimColor: 0xffcb7c, rimPos: [-3.5, 2.6, -3.9], front: 3.1 },
   },
 }
 
@@ -449,13 +449,17 @@ async function initialize() {
     // The confirmed moon-jade layout supplies the room as a DOM background.
     // Keep WebGL transparent so the real model sits naturally in that space.
     scene.background = null
-    const sceneFog = new THREE.FogExp2('#f4f3ef', .006)
-    let sceneTheme: PointCloudTheme = 'light'
+    const sceneFog = new THREE.FogExp2('#0d1014', .006)
+    let sceneTheme: PointCloudTheme = 'dark'
     let syncCloudPalette: (() => void) | undefined
     let syncStageTheme: (() => void) | undefined
+    let rebuildThemeEnvironment: (() => void) | undefined
     const syncSceneTheme = () => {
-      sceneTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+      const nextTheme: PointCloudTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+      const themeChanged = nextTheme !== sceneTheme
+      sceneTheme = nextTheme
       sceneFog.color.set(sceneTheme === 'dark' ? '#0d1014' : '#f4f3ef')
+      if (themeChanged) rebuildThemeEnvironment?.()
       syncCloudPalette?.()
       syncStageTheme?.()
       if (container.value) container.value.dataset.themeFog = sceneTheme
@@ -481,7 +485,7 @@ async function initialize() {
     renderer.toneMapping = THREE.AgXToneMapping
     renderer.toneMappingExposure = LIGHT_PRESET_RIG[activeLightPreset][sceneTheme].exposure
     renderer.shadowMap.enabled = renderProfile.shadows
-    renderer.shadowMap.type = THREE.PCFShadowMap
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
     container.value.appendChild(renderer.domElement)
     host!.dataset.toneMapping = 'agx'
     host!.dataset.lightPreset = activeLightPreset
@@ -511,6 +515,14 @@ async function initialize() {
       scene.environment = null
     })
     swapEnvironment(bakeProceduralMuseumDomeEnvironment(THREE, renderer, activeLightPreset, sceneTheme))
+    rebuildThemeEnvironment = () => {
+      if (activeEnvHandle?.source === 'hdr') return
+      try {
+        swapEnvironment(bakeProceduralMuseumDomeEnvironment(THREE, renderer, activeLightPreset, sceneTheme))
+      } catch {
+        // Keep current environment if PMREM re-bake is unavailable
+      }
+    }
     if (props.environmentHdrUrl) {
       void loadMuseumEnvironmentWithFallback(THREE, renderer, {
         preset: activeLightPreset,
@@ -701,11 +713,12 @@ async function initialize() {
     resources.add(() => plinthTextures.dispose())
     const baseMaterial = new THREE.MeshStandardMaterial({
       color: '#6e685f',
-      roughness: 1,
+      roughness: 0.96,
       roughnessMap: plinthTextures.roughnessMap,
       bumpMap: plinthTextures.bumpMap,
-      bumpScale: 0.014,
-      metalness: 0.02,
+      bumpScale: 0.012,
+      metalness: 0.01,
+      envMapIntensity: 0.16,
     })
     const base = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.28, .32, renderProfile.baseSegments), baseMaterial)
     base.position.y = .21
@@ -713,11 +726,12 @@ async function initialize() {
     scene.add(base)
     const topMaterial = new THREE.MeshStandardMaterial({
       color: '#847d72',
-      roughness: 1,
+      roughness: 0.94,
       roughnessMap: plinthTextures.roughnessMap,
       bumpMap: plinthTextures.bumpMap,
-      bumpScale: 0.012,
-      metalness: 0.02,
+      bumpScale: 0.010,
+      metalness: 0.01,
+      envMapIntensity: 0.18,
     })
     const top = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.96, .19, renderProfile.baseSegments), topMaterial)
     top.position.y = .44
@@ -738,7 +752,7 @@ async function initialize() {
     contactAoPlane.rotation.x = -Math.PI / 2
     contactAoPlane.position.y = 0.536
     scene.add(contactAoPlane)
-    const pedestalTrimMaterial = new THREE.MeshStandardMaterial({ color: '#5a564f', roughness: .92, metalness: .06 })
+    const pedestalTrimMaterial = new THREE.MeshStandardMaterial({ color: '#9c8563', roughness: .56, metalness: .42, envMapIntensity: 0.65 })
     const pedestalTrim = new THREE.Mesh(
       new THREE.TorusGeometry(1.8, .009, 8, renderProfile.trimSegments),
       pedestalTrimMaterial,
@@ -762,22 +776,52 @@ async function initialize() {
     scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(river.getPoints(150)), riverMaterial))
     const hemi = new THREE.HemisphereLight(0xfff9ee, 0x6b7c71, 1.32)
     scene.add(hemi)
-    const key = new THREE.SpotLight(0xffedd4, 156, 18, .48, .82, 1.45)
-    key.position.set(2.4, 7.8, 3.6); key.target.position.set(0, 1.05, 0); key.castShadow = renderProfile.shadows; if (renderProfile.shadows) key.shadow.mapSize.set(1024, 1024)
+    const key = new THREE.SpotLight(0xffedd4, 132, 18, .48, .88, 1.45)
+    key.position.set(2.5, 7.4, 3.7); key.target.position.set(0, 1.35, 0); key.castShadow = renderProfile.shadows
+    if (renderProfile.shadows) {
+      key.shadow.mapSize.set(2048, 2048)
+      key.shadow.camera.near = 2.4
+      key.shadow.camera.far = 14.5
+      key.shadow.camera.fov = 34
+      key.shadow.bias = -0.00028
+      key.shadow.normalBias = 0.036
+      key.shadow.radius = 4.2
+    }
     scene.add(key, key.target)
-    const fill = new THREE.PointLight(0xc6e4da, 5.6, 11, 2); fill.position.set(-3.8, 2.7, 2.4); scene.add(fill)
-    const rim = new THREE.PointLight(0xffda9e, 7.2, 10, 2); rim.position.set(0, 4.0, -4.4); scene.add(rim)
-    const front = new THREE.PointLight(0xffead0, 7.8, 12, 2); front.position.set(0, 2.9, 5.4); scene.add(front)
+    const fill = new THREE.PointLight(0xc6e4da, 5.8, 11, 2); fill.position.set(-3.8, 2.7, 2.4); scene.add(fill)
+    const rim = new THREE.PointLight(0xffda9e, 10.6, 11, 2); rim.position.set(-0.8, 4.1, -4.3); scene.add(rim)
+    const front = new THREE.PointLight(0xffead0, 6.2, 12, 2); front.position.set(0.4, 2.7, 5.2); scene.add(front)
+    // Gentle lower vitrine bounce light lifts belly underside & inner tripod legs out of dead shadow
+    const underBounce = new THREE.PointLight(0xdcc8a6, 2.2, 6.5, 2); underBounce.position.set(-0.6, 0.78, 2.45); scene.add(underBounce)
+    const maxTextureAnisotropy = Math.min(renderer.capabilities?.getMaxAnisotropy?.() ?? 4, quality === 'mobile' ? 4 : 16)
+    const bronzePhysicalMaterials: Array<{
+      material: OpacityMaterial & { envMapIntensity?: number; normalScale?: { set?: (x: number, y: number) => void } }
+      baseNormalScale: number
+    }> = []
+    const syncBronzeMaterialForPreset = () => {
+      const mobileMat = quality === 'mobile'
+      const envScale = activeLightPreset === 'raking' ? 0.92 : activeLightPreset === 'daylight' ? 0.88 : 0.96
+      const normalBoost = activeLightPreset === 'raking' ? 1.08 : activeLightPreset === 'daylight' ? 0.96 : 1.0
+      for (const entry of bronzePhysicalMaterials) {
+        entry.material.envMapIntensity = (mobileMat ? 0.84 : 1.0) * envScale
+        const s = entry.baseNormalScale * normalBoost
+        entry.material.normalScale?.set?.(s, s)
+      }
+    }
     syncStageTheme = () => {
       const darkStage = sceneTheme === 'dark'
       const lightPointCloud = !darkStage && activeMode === 'points'
       const rig = LIGHT_PRESET_RIG[activeLightPreset][sceneTheme]
       floorMaterial.color.set(darkStage ? '#0e1217' : lightPointCloud ? '#232933' : '#b8b6b0')
       floorMaterial.opacity = darkStage ? .24 : lightPointCloud ? .22 : .1
-      baseMaterial.color.set(darkStage ? '#141a22' : lightPointCloud ? '#1d232c' : '#656970')
-      topMaterial.color.set(darkStage ? '#1b222c' : lightPointCloud ? '#222832' : '#7b8087')
-      contactAoMaterial.opacity = darkStage ? .72 : lightPointCloud ? .66 : .50
-      pedestalTrimMaterial.color.set(darkStage ? '#9c8563' : lightPointCloud ? '#9a8460' : '#6b604e')
+      baseMaterial.color.set(darkStage ? '#141920' : lightPointCloud ? '#1c222b' : '#b4b1aa')
+      baseMaterial.roughness = 0.96
+      baseMaterial.envMapIntensity = darkStage || lightPointCloud ? 0.14 : 0.24
+      topMaterial.color.set(darkStage ? '#1b212a' : lightPointCloud ? '#222832' : '#c6c3bc')
+      topMaterial.roughness = 0.94
+      topMaterial.envMapIntensity = darkStage || lightPointCloud ? 0.16 : 0.26
+      contactAoMaterial.opacity = darkStage ? .72 : lightPointCloud ? .66 : .52
+      pedestalTrimMaterial.color.set(darkStage ? '#a89068' : lightPointCloud ? '#9a8460' : '#7a6c56')
       floorRingMaterials.forEach((material, index) => {
         material.color.set(darkStage ? '#86a89c' : lightPointCloud ? '#9ab0a6' : '#8d887e')
         material.opacity = darkStage || lightPointCloud ? .18 - index * .035 : .08 - index * .02
@@ -788,18 +832,31 @@ async function initialize() {
       scene.environmentIntensity = lightPointCloud ? rig.env * .72 : rig.env
       hemi.intensity = lightPointCloud ? rig.hemi * .78 : rig.hemi
       key.intensity = lightPointCloud ? rig.key * .76 : rig.key
+      key.color.setHex(rig.keyColor)
       key.position.set(...rig.keyPos)
       key.angle = rig.keyAngle
       fill.intensity = lightPointCloud ? rig.fill * .82 : rig.fill
+      fill.color.setHex(rig.fillColor)
       rim.intensity = lightPointCloud ? rig.rim * .88 : rig.rim
+      rim.color.setHex(rig.rimColor)
       rim.position.set(...rig.rimPos)
       front.intensity = lightPointCloud ? rig.front * .76 : rig.front
+      underBounce.intensity = activeLightPreset === 'raking' ? 1.55 : darkStage ? 2.4 : 1.9
       if (host) host.dataset.lightPreset = activeLightPreset
+      syncBronzeMaterialForPreset()
     }
     applyLightPresetRef = (preset) => {
       activeLightPreset = preset
       try {
         swapEnvironment(bakeProceduralMuseumDomeEnvironment(THREE, renderer, activeLightPreset, sceneTheme))
+    rebuildThemeEnvironment = () => {
+      if (activeEnvHandle?.source === 'hdr') return
+      try {
+        swapEnvironment(bakeProceduralMuseumDomeEnvironment(THREE, renderer, activeLightPreset, sceneTheme))
+      } catch {
+        // Keep current environment if PMREM re-bake is unavailable
+      }
+    }
       } catch {
         // Keep existing environment if baking is unavailable
       }
@@ -1344,22 +1401,48 @@ async function initialize() {
               color?: { setRGB?: (r: number, g: number, b: number) => void }
               envMapIntensity?: number
               metalness?: number
-              normalScale?: { set?: (x: number, y: number) => void }
+              normalScale?: { x?: number; y?: number; set?: (x: number, y: number) => void }
               roughness?: number
+              clearcoat?: number
+              clearcoatRoughness?: number
+              ior?: number
+              specularIntensity?: number
+              map?: Texture | null
+              normalMap?: Texture | null
+              roughnessMap?: Texture | null
+              metalnessMap?: Texture | null
+              aoMap?: Texture | null
+              aoMapIntensity?: number
             }
             resources.add(() => disposeMaterial(next, releasedResources))
             const originalTransparent = next.transparent
             const originalDepthWrite = next.depthWrite
-            // Curated museum bronze PBR: luminous metallic patina and crisp taotie micro-relief.
             const mobileMaterial = quality === 'mobile'
-            next.envMapIntensity = mobileMaterial ? .56 : .86
-            next.color?.setRGB?.(mobileMaterial ? .76 : 1, mobileMaterial ? .82 : 1, mobileMaterial ? .68 : 1)
+            const isV6PbrMaterial = /v6|curatorial_bronze/i.test(next.name ?? '')
+            // Apply high anisotropic filtering to every PBR map so oblique angles (ear rims, lip, feet) stay razor-sharp.
+            for (const tex of [next.map, next.normalMap, next.roughnessMap, next.metalnessMap, next.aoMap]) {
+              if (tex && typeof tex === 'object' && 'anisotropy' in tex) {
+                tex.anisotropy = maxTextureAnisotropy
+                tex.needsUpdate = true
+              }
+            }
+            next.color?.setRGB?.(mobileMaterial && !isV6PbrMaterial ? .76 : 1, mobileMaterial && !isV6PbrMaterial ? .82 : 1, mobileMaterial && !isV6PbrMaterial ? .68 : 1)
             const emissive = (next as OpacityMaterial & { emissive?: { set?: (color: string) => void } }).emissive
             if (emissive?.set) emissive.set('#000000')
             if ('emissiveIntensity' in next) next.emissiveIntensity = 0
-            if (typeof next.roughness === 'number') next.roughness = mobileMaterial ? .68 : Math.min(Math.max(next.roughness, .46), .72)
-            if (typeof next.metalness === 'number') next.metalness = mobileMaterial ? .66 : Math.min(Math.max(next.metalness, .74), .88)
-            next.normalScale?.set?.(mobileMaterial ? .44 : .58, mobileMaterial ? .44 : .58)
+            if (isV6PbrMaterial) {
+              // Restrained museum aged-bronze PBR: dry satin metallic luster, zero glossy clearcoat lacquer.
+              const baseNormal = typeof next.normalScale?.x === 'number' && next.normalScale.x > 0.1 ? next.normalScale.x : 0.72
+              if (typeof next.aoMapIntensity === 'number') next.aoMapIntensity = 0.88
+              if (typeof next.clearcoat === 'number') next.clearcoat = 0
+              if (typeof next.specularIntensity === 'number') next.specularIntensity = 0.92
+              bronzePhysicalMaterials.push({ material: next, baseNormalScale: baseNormal })
+            } else {
+              next.envMapIntensity = mobileMaterial ? .56 : .86
+              if (typeof next.roughness === 'number') next.roughness = mobileMaterial ? .68 : Math.min(Math.max(next.roughness, .46), .72)
+              if (typeof next.metalness === 'number') next.metalness = mobileMaterial ? .66 : Math.min(Math.max(next.metalness, .74), .88)
+              next.normalScale?.set?.(mobileMaterial ? .44 : .58, mobileMaterial ? .44 : .58)
+            }
             modelMaterials.push({ material: next, opacity: next.opacity, transparent: originalTransparent, depthWrite: originalDepthWrite })
             return next
           })
@@ -1370,6 +1453,7 @@ async function initialize() {
         artifact.position.set(-center.x * scale, -bounds.min.y * scale + .51, -center.z * scale)
         artifact.updateMatrixWorld(true)
         scene.add(artifact)
+        syncBronzeMaterialForPreset()
 
         // Build precision 3D scale reference cage & real surface anchors from world bounds (245 x 200 mm)
         const worldBounds = new THREE.Box3().setFromObject(artifact)

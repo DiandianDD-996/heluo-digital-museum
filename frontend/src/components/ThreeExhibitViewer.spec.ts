@@ -266,6 +266,7 @@ describe('ThreeExhibitViewer pointer ownership', () => {
   })
 
   it('updates the ambient hall fog when the active theme changes and cleans up the listener', async () => {
+    delete document.documentElement.dataset.theme
     hidden = false
     const wrapper = mount(ThreeExhibitViewer, {
       props: { modelUrl: '/model.glb', coverImageUrl: '/cover.png', alt: '青铜鼎', enablePointCloud: false },
@@ -281,20 +282,20 @@ describe('ThreeExhibitViewer pointer ownership', () => {
     await vi.waitFor(() => expect(threeState.renderers[0]?.scene).toBeDefined())
 
     const fog = threeState.renderers[0]?.scene?.fog as import('three').FogExp2
-    expect(fog.color.getHexString()).toBe('f4f3ef')
-    expect(wrapper.get('.three-canvas').attributes('data-theme-fog')).toBe('light')
-
-    document.documentElement.dataset.theme = 'dark'
-    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'dark' }))
     expect(fog.color.getHexString()).toBe('0d1014')
     expect(wrapper.get('.three-canvas').attributes('data-theme-fog')).toBe('dark')
+
+    document.documentElement.dataset.theme = 'light'
+    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'light' }))
+    expect(fog.color.getHexString()).toBe('f4f3ef')
+    expect(wrapper.get('.three-canvas').attributes('data-theme-fog')).toBe('light')
 
     threeState.compileResolvers[0]?.()
     await flushPromises()
     wrapper.unmount()
-    document.documentElement.dataset.theme = 'light'
-    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'light' }))
-    expect(fog.color.getHexString()).toBe('0d1014')
+    document.documentElement.dataset.theme = 'dark'
+    window.dispatchEvent(new CustomEvent('heluo:theme-change', { detail: 'dark' }))
+    expect(fog.color.getHexString()).toBe('f4f3ef')
   })
 
   it('uses the lower fixed-cost renderer profile on a phone viewport', async () => {
